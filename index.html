@@ -38,6 +38,7 @@
 
       <nav class="main-nav" aria-label="主导航">
         <button class="nav-tab is-active" type="button" data-view="graph">专注图谱</button>
+        <button class="nav-tab" type="button" data-view="terms">名词解释</button>
         <button class="nav-tab" type="button" data-view="exam">考点速览</button>
         <button class="nav-tab" type="button" data-view="practice">闭卷抽背</button>
         <button class="nav-tab" type="button" data-view="index">全书索引</button>
@@ -71,6 +72,7 @@
           <div><strong>49</strong><span>章</span></div><i></i>
           <div><strong id="statHubs">154</strong><span>个原文节点</span></div><i></i>
           <div><strong id="statQuotes">440</strong><span>条逐字校验摘录</span></div>
+          <i></i><div><strong id="statTerms">69</strong><span>条名词解释速记</span></div>
         </div>
       </section>
 
@@ -156,6 +158,24 @@
       </div>
     </section>
 
+    <section class="view" id="viewTerms" aria-label="名词解释">
+      <header class="subpage-head terms-head">
+        <div>
+          <p class="eyebrow">名词解释 · 全书概念速记</p>
+          <h1>把概念，背成一句话。</h1>
+          <p>药动学指标、受体术语、不良反应、抗菌药概念……每条解释均为教材原句，标注章节与教材书页，可展开背诵或回看原页。</p>
+        </div>
+        <div class="terms-summary"><strong id="termCount">69</strong><span>条教材原文释义</span></div>
+      </header>
+      <div class="terms-panel">
+        <div class="terms-toolbar">
+          <div class="terms-filters" id="termsFilters" role="group" aria-label="按板块筛选名词解释"></div>
+          <button class="tool-toggle" id="termClozeToggle" type="button" aria-pressed="false"><svg class="icon"><use href="#i-eye-off"/></svg><span>遮住释义</span></button>
+        </div>
+        <div class="terms-list" id="termsList"></div>
+      </div>
+    </section>
+
     <section class="view" id="viewExam" aria-label="考点速览">
       <header class="subpage-head exam-head">
         <div>
@@ -238,6 +258,7 @@
         <div><span>02</span><h3>遮住原文</h3><p>在图谱中保留药名与小标题作为线索，只遮住原文内容。点击卡片逐条揭示，把“再认”变成“回忆”。</p></div>
         <div><span>03</span><h3>闭卷抽背</h3><p>用章节、药名和小标题做提示，先口头回忆，再翻开对照原文。记住的条目会保存在本机。</p></div>
         <div><span>04</span><h3>考点速览</h3><p>检索教材原文中已有的“首选、禁用、最、特征性、解救、拮抗”等命题眼，高亮并集中展示；点击可回到原图定位或直接核对书页。只标原文，不另写结论。</p></div>
+        <div><span>05</span><h3>名词解释</h3><p>69 条全书概念速记，按板块筛选；每条释义都是教材原句，可“遮住释义”自测，也可去所在章节或核对原页。</p></div>
       </div>
       <div class="info-source">
         <h3>内容与校验</h3>

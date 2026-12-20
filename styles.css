@@ -219,7 +219,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .graph-footnote:empty{display:none}
 .mobile-map{display:none}
 .chapter-exam-strip{display:flex;align-items:center;gap:10px 15px;flex-wrap:wrap;margin:0 0 11px;padding:9px 13px;border:1px solid #e1cfaa;border-radius:13px;background:linear-gradient(100deg,rgba(250,239,212,.88),rgba(255,252,244,.76));box-shadow:0 3px 11px rgba(93,70,27,.045)}
-.chapter-exam-head{display:flex;align-items:center;gap:8px;flex:0 0 auto;font-size:11.5px;color:#6e5630}
+.chapter-exam-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;flex:1 1 auto;min-width:0;font-size:11.5px;color:#6e5630}
 .exam-seal{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;background:var(--coral);color:#fff7e8;font-size:11px;font-weight:800;letter-spacing:.08em}
 .chapter-exam-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .exam-chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #ddc79e;background:rgba(255,253,248,.86);color:#6c5124;border-radius:999px;padding:4px 9px 4px 10px;font-size:11.5px;font-weight:600;line-height:1.3;transition:.18s}
@@ -307,6 +307,37 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .practice-tip{margin-top:14px;text-align:center;color:var(--muted);font-size:11.5px}
 .practice-tip kbd{margin:0 2px;vertical-align:middle}
 
+/* glossary / 名词解释 */
+.terms-head{margin-bottom:20px}
+.terms-summary{display:flex;align-items:baseline;gap:7px;white-space:nowrap;color:var(--muted);font-size:12px;padding:0 8px 5px 0}
+.terms-summary strong{font:800 46px/1 var(--serif);color:var(--teal)}
+.terms-panel{border:1px solid var(--line);border-radius:22px;background:rgba(255,253,248,.78);box-shadow:0 12px 30px rgba(33,55,44,.06);padding:17px 19px 22px}
+.terms-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:13px;padding-bottom:13px;border-bottom:1px dashed var(--line)}
+.terms-filters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;flex:1}
+.term-filter{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;background:#fffdf8;padding:6px 12px;font-size:12px;font-weight:600;color:var(--ink-2);transition:.18s}
+.term-filter:hover{border-color:#65a29c;background:#f4fbf8}
+.term-filter b{font-size:11px;color:var(--muted);font-weight:600}
+.term-filter.is-active{background:var(--teal);border-color:var(--teal);color:#fff8ea}
+.term-filter.is-active b{color:#dff4ed}
+.terms-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:15px}
+.term-card{display:flex;flex-direction:column;min-width:0;padding:15px 16px 13px;border-radius:15px;border:1px solid #dcd6c8;border-left:3px solid #2a7f77;background:linear-gradient(130deg,#fffdf8,#f9f5eb);box-shadow:0 3px 0 rgba(45,65,52,.035)}
+.term-head{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-bottom:8px}
+.term-num{display:inline-flex;align-items:center;justify-content:center;min-width:29px;height:22px;border-radius:6px;background:#e0efec;color:#1d6f68;font:700 10px/1 var(--sans);letter-spacing:.03em}
+.term-head h3{margin:0;font:800 20px/1.35 var(--serif);color:var(--ink)}
+.term-cat{margin-left:auto;font-size:10.5px;color:var(--muted);background:#eee8dc;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.term-definition{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:var(--ink);font:500 15.5px/1.86 var(--serif);text-align:left;letter-spacing:.005em;overflow-wrap:anywhere;cursor:text;transition:color .2s,text-shadow .2s,background .2s}
+.term-definition .exam-mark{font-weight:700}
+.term-card.is-term-cloze .term-definition{cursor:pointer}
+.terms-panel.is-cloze .term-card:not(.is-revealed) .term-definition{color:transparent;text-shadow:0 0 9px rgba(30,62,53,.43);background:linear-gradient(transparent 20%,#e4eee9 20%,#e4eee9 83%,transparent 83%);border-radius:4px;user-select:none}
+.term-source-line{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-soft);color:var(--muted);font-size:11px}
+.term-source{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.term-source b{color:var(--ink-2);font-weight:700}
+.term-actions{display:flex;align-items:center;gap:12px}
+.term-graph{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--teal);border-bottom:1px solid rgba(36,125,119,.4);padding-bottom:1px}
+.term-graph:hover{color:#145b55;border-color:#145b55}
+.term-card.is-term-focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(36,125,119,.22),0 8px 22px rgba(36,70,60,.12)}
+.term-source-line .page-link{font-size:11px}
+
 /* exam signals view */
 .exam-head{margin-bottom:20px}
 .exam-summary{display:flex;align-items:baseline;gap:7px;white-space:nowrap;color:var(--muted);font-size:12px;padding:0 8px 5px 0}
@@ -382,6 +413,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .sr-kind.k-hub{background:var(--blue-bg);color:var(--blue)}
 .sr-kind.k-chapter{background:var(--amber-bg);color:#7e5b1e}
 .sr-kind.k-quote{background:var(--coral-bg);color:var(--coral)}
+.sr-kind.k-term{background:#d9eee8;color:#1c6f68}
 .sr-body{min-width:0;flex:1}
 .sr-title{display:block;font-size:13px;font-weight:700;color:var(--ink);line-height:1.6}
 .sr-snippet{display:block;font-size:12px;line-height:1.68;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
@@ -462,7 +494,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .brand-cn{font-size:21px}
   .brand-sub{display:none}
   .main-nav{margin-left:0;gap:1px;padding:3px;order:3;flex:1 1 100%;justify-content:space-between;margin-bottom:8px}
-  .nav-tab{padding:6px 12px;font-size:12px;flex:1}
+  .nav-tab{padding:6px 4px;font-size:12px;flex:1;letter-spacing:0;white-space:nowrap}
   .top-progress{display:none}
   .search-trigger{padding:0 10px}
   .round-btn{height:35px;min-width:35px}
@@ -489,6 +521,13 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .subpage-head h1{font-size:34px}
   .practice-stats{align-items:flex-start;flex-direction:row;gap:7px;align-items:baseline}
   .practice-stats strong{font-size:20px}
+  .terms-list{grid-template-columns:1fr}
+  .terms-panel{padding:13px 12px 17px}
+  .terms-toolbar{flex-direction:column;align-items:stretch}
+  .terms-toolbar .tool-toggle{align-self:flex-end}
+  .terms-summary{padding:0}
+  .terms-summary strong{font-size:36px}
+  .term-definition{font-size:15px}
   .exam-list{grid-template-columns:1fr}
   .exam-panel{padding:13px 12px 17px}
   .exam-summary{padding:0}
@@ -525,10 +564,15 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .search-box kbd{display:none}
   .modal-x.floating{top:11px;right:11px}
 }
+@media (min-width:821px) and (max-width:1000px){
+  .nav-tab{padding:7px 11px;font-size:12.5px}
+  .top-progress{display:none}
+}
 @media (max-width:450px){
   .brand-cn{font-size:19px}
   .brand{gap:6px}
   .brand-mark,.brand-mark svg{width:30px;height:30px}
+  .nav-tab{font-size:11.5px}
   .round-btn{padding:0 9px}
   .lead-stats i{display:none}
   .lead-stats{gap:7px 14px}

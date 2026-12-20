@@ -5,6 +5,8 @@
   const DATA = window.PHARM_DATA;
   if (!DATA) { document.body.innerHTML = '<p style="padding:40px">未找到 data.js。</p>'; return; }
   const chapters = DATA.chapters;
+  const TERMS = DATA.terms || [];
+  const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
   const chapterById = new Map(chapters.map(c => [c.id, c]));
   const ALL_QUOTES = [];
   const quoteById = new Map();
@@ -108,6 +110,9 @@
     practicePos: 0,
     practiceFlipped: false,
     examFilter: 'all',
+    termFilter: 'all',
+    termCloze: false,
+    termFocus: null,
     pageContext: null,
     toastTimer: null,
   };
@@ -289,6 +294,60 @@
       holder.appendChild(card);
     }
     if (!list.length) holder.append(el('p', 'exam-empty', '这个筛选下暂无条目。'));
+  }
+
+  // ---------- Glossary / 名词解释 ----------
+  function renderTerms() {
+    const panel = $('.terms-panel');
+    const categories = [];
+    TERMS.forEach(t => { if (!categories.includes(t.category)) categories.push(t.category); });
+    if (state.termFilter !== 'all' && !categories.includes(state.termFilter)) state.termFilter = 'all';
+    const chosen = state.termFilter === 'all' ? TERMS : TERMS.filter(t => t.category === state.termFilter);
+    $('#termCount').textContent = String(TERMS.length);
+    const filters = $('#termsFilters'); filters.innerHTML = '';
+    const defs = [{ key: 'all', label: '全部术语' }, ...categories.map(c => ({ key: c, label: c }))];
+    for (const d of defs) {
+      const count = d.key === 'all' ? TERMS.length : TERMS.filter(t => t.category === d.key).length;
+      const b = el('button', 'term-filter' + (state.termFilter === d.key ? ' is-active' : ''));
+      b.type = 'button'; b.dataset.termFilter = d.key;
+      b.append(document.createTextNode(d.label + ' '), el('b', '', String(count)));
+      b.addEventListener('click', () => { state.termFilter = d.key; renderTerms(); });
+      filters.appendChild(b);
+    }
+    const cloze = $('#termClozeToggle');
+    cloze.setAttribute('aria-pressed', state.termCloze ? 'true' : 'false');
+    cloze.querySelector('use').setAttribute('href', state.termCloze ? '#i-eye' : '#i-eye-off');
+    cloze.querySelector('span').textContent = state.termCloze ? '显示全部释义' : '遮住释义';
+    panel.classList.toggle('is-cloze', state.termCloze);
+    const holder = $('#termsList'); holder.innerHTML = '';
+    for (const t of chosen) {
+      const idx = TERMS.indexOf(t) + 1;
+      const card = el('article', 'term-card' + (state.termCloze ? ' is-term-cloze' : ''));
+      card.id = `term-card-${t.id}`; card.dataset.termId = t.id;
+      const head = el('header', 'term-head');
+      head.append(el('span', 'term-num', pad2(idx)), el('h3', '', t.term), el('span', 'term-cat', t.category));
+      const def = el('button', 'term-definition'); def.type = 'button'; def.setAttribute('aria-label', `释义：${t.term}`);
+      appendExamMarked(def, t.text);
+      def.addEventListener('click', () => { if (state.termCloze) card.classList.toggle('is-revealed'); });
+      const foot = el('footer', 'term-source-line');
+      const src = el('span', 'term-source');
+      src.append(document.createTextNode(`第${pad2(t.chapterNum)}章 ${t.chapterShort} · 教材 `), el('b', '', `p.${t.book_page}`));
+      const actions = el('span', 'term-actions');
+      const goBtn = el('button', 'term-graph', '去本章图谱 →'); goBtn.type = 'button';
+      goBtn.addEventListener('click', () => go('graph', { chapterId: t.chapterId }));
+      const pg = el('button', 'page-link'); pg.type = 'button'; pg.append(icon('page'), document.createTextNode('看原页'));
+      pg.addEventListener('click', () => openPageModal(t.pdf_page, t.id));
+      actions.append(goBtn, pg);
+      foot.append(src, actions);
+      card.append(head, def, foot);
+      holder.appendChild(card);
+    }
+    if (!holder.children.length) holder.append(el('p', 'exam-empty', '这个筛选下暂无术语。'));
+    if (state.termFocus) {
+      const target = document.getElementById(`term-card-${state.termFocus}`);
+      state.termFocus = null;
+      if (target) requestAnimationFrame(() => { target.classList.add('is-term-focus'); target.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => target.classList.remove('is-term-focus'), 1800); });
+    }
   }
 
   // ---------- Graph ----------
@@ -877,7 +936,19 @@
       }
       if (score) out.push({ kind: 'quote', score, ch: chapterById.get(q.chapterId), q });
     }
-    out.sort((a, b) => b.score - a.score || (a.q ? a.q.book_page - b.q.book_page : a.ch.num - b.ch.num));
+    for (const t of TERMS) {
+      const termN = normalizeForSearch(t.term);
+      const hay = normalizeForSearch(`${t.term} ${t.category} ${t.chapterTitle} ${t.chapterShort} ${t.text}`);
+      const textN = normalizeForSearch(t.text);
+      let score = 0;
+      if (termN === phrase) score = 155;
+      else if (termN.includes(phrase)) score = 132;
+      else if (textN.includes(phrase)) score = 98;
+      else if (terms.length > 1 && terms.every(x => hay.includes(normalizeForSearch(x)))) score = 70;
+      if (score) out.push({ kind: 'term', score, term: t });
+    }
+    const pageKey = o => o.q ? o.q.book_page : o.term ? o.term.book_page : o.ch.num;
+    out.sort((a, b) => b.score - a.score || pageKey(a) - pageKey(b));
     return out.slice(0, 36);
   }
   function safeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -915,6 +986,12 @@
         const x = el('span', 'sr-body'); const t = el('span', 'sr-title'); appendHighlighted(t, r.hub.name, terms);
         const s = el('span', 'sr-snippet', `${r.ch.title} · ${r.hub.quotes.length} 条原文`);
         x.append(t, s); b.append(el('span', 'sr-kind k-hub', '节点'), x, el('span', 'sr-meta', `p.${r.hub.quotes[0].book_page}`));
+      } else if (r.kind === 'term') {
+        const t = r.term; const x = el('span', 'sr-body');
+        const tt = el('span', 'sr-title'); appendHighlighted(tt, t.term, terms);
+        const s = el('span', 'sr-snippet'); appendHighlighted(s, t.text, terms);
+        x.append(tt, s);
+        b.append(el('span', 'sr-kind k-term', '名词'), x, el('span', 'sr-meta', `p.${t.book_page}`));
       } else {
         const q = r.q; const x = el('span', 'sr-body');
         const t = el('span', 'sr-title'); appendHighlighted(t, `${q.hubName}${q.tag ? ' · ' + q.tag : ''}`, terms);
@@ -925,6 +1002,7 @@
         closeModals();
         if (r.kind === 'chapter') go('graph', { chapterId: r.ch.id });
         else if (r.kind === 'hub') go('graph', { chapterId: r.ch.id, selection: `hub:${r.hi}` });
+        else if (r.kind === 'term') { state.termFilter = 'all'; state.termFocus = r.term.id; go('terms'); }
         else go('graph', { chapterId: r.ch.id, selection: `leaf:${r.q.id}` });
       });
       holder.appendChild(b);
@@ -939,7 +1017,7 @@
 
   // ---------- Evidence modal ----------
   function openPageModal(pdfPage, quoteId) {
-    const q = quoteId ? quoteById.get(quoteId) : null;
+    const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || null) : null;
     const bookPage = q ? q.book_page : (Number(pdfPage) - 21);
     state.pageContext = { pdfPage, quoteId };
     $('#pageModalKicker').textContent = '教材原页 · 对照核验';
@@ -963,6 +1041,7 @@
   function readHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (!h) return null;
+    if (h === 'terms') return { view: 'terms' };
     if (h === 'exam') return { view: 'exam' };
     if (h === 'practice') return { view: 'practice' };
     if (h === 'index') return { view: 'index' };
@@ -1000,6 +1079,9 @@
         rebuildDeck();
       }
       renderPractice();
+    } else if (route.view === 'terms') {
+      switchView('terms');
+      renderTerms();
     } else if (route.view === 'exam') {
       switchView('exam');
       renderExam();
@@ -1026,6 +1108,8 @@
       if (location.hash === '#practice') { state.view = 'practice'; renderPractice(); } else location.hash = '#practice';
     } else if (view === 'exam') {
       if (location.hash === '#exam') { state.view = 'exam'; renderExam(); } else location.hash = '#exam';
+    } else if (view === 'terms') {
+      if (location.hash === '#terms') { state.view = 'terms'; renderTerms(); } else location.hash = '#terms';
     } else if (view === 'index') {
       if (location.hash === '#index') { state.view = 'index'; renderIndex(); } else location.hash = '#index';
     }
@@ -1036,13 +1120,15 @@
     $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
       const v = b.dataset.view;
       if (v === 'graph') go('graph', { chapterId: state.chapterId });
+      else if (v === 'terms') go('terms');
       else if (v === 'exam') go('exam');
       else if (v === 'practice') startPractice(state.practiceScope || 'all');
       else go('index');
     }));
     $$('[data-go="graph"]').forEach(b => b.addEventListener('click', () => go('graph', { chapterId: state.chapterId })));
     $('#searchTrigger').addEventListener('click', openSearch);
-    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条原文摘录，覆盖 ${c.pages} 个教材书页；其中 ${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
+    $('#termClozeToggle').addEventListener('click', () => { state.termCloze = !state.termCloze; renderTerms(); });
+    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文，另有 ${c.terms} 条名词解释；合计覆盖 ${c.pages} 个教材书页。${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
     $('#railScrim').addEventListener('click', closeRail);
     $('#railClose').addEventListener('click', closeRail);
@@ -1151,6 +1237,7 @@
   function boot() {
     $('#statHubs').textContent = TOTAL_HUBS;
     $('#statQuotes').textContent = TOTAL_QUOTES;
+    $('#statTerms').textContent = TERMS.length;
     // chapterNum is needed on practice masks
     chapters.forEach(c => { ALL_QUOTES.forEach(q => { if (q.chapterId === c.id) q.chapterNum = c.num; }); });
     renderTree(); updateProgressUI(); bindEvents();
