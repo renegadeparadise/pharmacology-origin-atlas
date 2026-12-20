@@ -7,6 +7,8 @@
   const chapters = DATA.chapters;
   const TERMS = DATA.terms || [];
   const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
+  const PDF_FIRST_PAGE = 22;
+  const PDF_LAST_PAGE = DATA.totalPdfPages || 456;
   const chapterById = new Map(chapters.map(c => [c.id, c]));
   const ALL_QUOTES = [];
   const quoteById = new Map();
@@ -1020,25 +1022,60 @@
   }
 
   // ---------- Evidence modal ----------
-  function openPageModal(pdfPage, quoteId) {
-    const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || null) : null;
-    const bookPage = Number(pdfPage) - 21;
-    state.pageContext = { pdfPage, quoteId };
-    $('#pageModalKicker').textContent = '教材原页 · 对照核验';
-    $('#pageModalTitle').textContent = `《药理学》第5版 · 教材 p.${bookPage}`;
-    $('#pageModalQuote').innerHTML = '';
-    if (q) appendExamMarked($('#pageModalQuote'), q.text);
-    $('#pageModalQuote').hidden = !q;
+  function originLabel(pages) {
+    const nums = [...new Set(pages.map(p => p - 21))].sort((a, b) => a - b);
+    if (nums.length === 1) return `p.${nums[0]}`;
+    if (nums.length === 2 && nums[1] === nums[0] + 1) return `p.${nums[0]}–${nums[1]}`;
+    return nums.map(n => `p.${n}`).join('、');
+  }
+
+  function showPage(pdfPage) {
+    const ctx = state.pageContext; if (!ctx) return;
+    const page = Math.max(PDF_FIRST_PAGE, Math.min(PDF_LAST_PAGE, Number(pdfPage)));
+    ctx.pdfPage = page;
+    const q = ctx.quoteId ? (quoteById.get(ctx.quoteId) || TERM_BY_ID.get(ctx.quoteId) || null) : null;
+    const onSource = !q || ctx.sourcePages.includes(page);
+    const label = `p.${page - 21}`;
+    const origin = originLabel(ctx.sourcePages);
+    $('#pageModalTitle').textContent = `《药理学》第5版 · 教材 ${label}`;
+    $('#pageModalContext').textContent = q
+      ? `原文出处：${origin} · ${onSource ? '当前页即出处页' : `正在翻阅相邻原页 ${label}`}`
+      : `教材原页 · 当前 ${label}`;
+    $('#pageModalQuote').hidden = !(q && onSource);
     const img = $('#pageImage');
-    img.src = `assets/pages/pdf-${pdfPage}.webp`;
-    img.alt = `《药理学》第5版教材书页 ${bookPage}，PDF 第${pdfPage}页`;
+    img.src = `assets/pages/pdf-${page}.webp`;
+    img.alt = `《药理学》第5版教材 ${label}，PDF 第${page}页`;
     img.onerror = () => { img.alt = '原页图像未载入，请查看随附校验报告。'; };
     $('#pageScroll').classList.remove('is-zoomed');
+    $('#pageScroll').scrollTop = 0;
     $('#pageZoomBtn').setAttribute('aria-pressed', 'false');
     $('#pageZoomBtn').lastChild.textContent = '放大';
-    $('#pageModalFoot').textContent = `书页 p.${bookPage} · 对应 PDF 第 ${pdfPage} 页 · 扫描原页含原书红笔标记`;
+    $('#pageModalFoot').textContent = `教材 ${label} · 共 ${PDF_LAST_PAGE - 21} 个教材页 · PDF 第 ${page} / ${PDF_LAST_PAGE} 页 · 扫描原页含原书红笔标记`;
+    $('#pagePrevBtn').disabled = page <= PDF_FIRST_PAGE;
+    $('#pageNextBtn').disabled = page >= PDF_LAST_PAGE;
+    $('#pageOriginBtn').disabled = !q || onSource;
+    state.pageContext.quote = q;
+    for (const pg of [page - 1, page + 1]) {
+      if (pg >= PDF_FIRST_PAGE && pg <= PDF_LAST_PAGE) { const im = new Image(); im.src = `assets/pages/pdf-${pg}.webp`; }
+    }
+  }
+
+  function turnPage(delta) {
+    if (!state.pageContext) return;
+    const next = state.pageContext.pdfPage + delta;
+    if (next < PDF_FIRST_PAGE || next > PDF_LAST_PAGE) return;
+    showPage(next);
+  }
+
+  function openPageModal(pdfPage, quoteId) {
+    const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || null) : null;
+    const sourcePages = q ? [...new Set(q.pdf_pages || [q.pdf_page || Number(pdfPage)])] : [Number(pdfPage)];
+    state.pageContext = { pdfPage: Number(pdfPage), sourcePdfPage: Number(pdfPage), quoteId, sourcePages };
+    $('#pageModalKicker').textContent = '教材原页 · 可前后翻页';
+    $('#pageModalQuote').innerHTML = '';
+    if (q) appendExamMarked($('#pageModalQuote'), q.text);
+    showPage(Number(pdfPage));
     openModal('pageModal');
-    $('#pageScroll').scrollTop = 0;
   }
 
   // ---------- Navigation ----------
@@ -1132,7 +1169,7 @@
     $$('[data-go="graph"]').forEach(b => b.addEventListener('click', () => go('graph', { chapterId: state.chapterId })));
     $('#searchTrigger').addEventListener('click', openSearch);
     $('#termClozeToggle').addEventListener('click', () => { state.termCloze = !state.termCloze; renderTerms(); });
-    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文，另有 ${c.terms} 条名词解释；合计覆盖 ${c.pages} 个教材书页。${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
+    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文，另有 ${c.terms} 条名词解释；合计引用 ${c.pages} 个教材书页。原页查看器可在教材 p.1–${PDF_LAST_PAGE - 21} 之间连续前后翻页；${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
     $('#railScrim').addEventListener('click', closeRail);
     $('#railClose').addEventListener('click', closeRail);
@@ -1207,6 +1244,9 @@
       if (!on) sc.scrollTop = 0;
     });
     $('#pageBackBtn').addEventListener('click', closeModals);
+    $('#pagePrevBtn').addEventListener('click', () => turnPage(-1));
+    $('#pageNextBtn').addEventListener('click', () => turnPage(1));
+    $('#pageOriginBtn').addEventListener('click', () => { if (state.pageContext) showPage(state.pageContext.sourcePdfPage); });
 
     // global keyboard
     document.addEventListener('keydown', ev => {
@@ -1215,6 +1255,10 @@
       if (ev.key === 'Escape') {
         if (anyModalOpen()) closeModals(); else if (document.body.classList.contains('rail-open')) closeRail();
         return;
+      }
+      if (!$('#pageModal').hidden) {
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); turnPage(-1); return; }
+        if (ev.key === 'ArrowRight') { ev.preventDefault(); turnPage(1); return; }
       }
       if (ev.key === '/' && !typing && !anyModalOpen()) { ev.preventDefault(); openSearch(); return; }
       if (state.view === 'practice' && !typing && !anyModalOpen()) {

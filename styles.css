@@ -437,11 +437,16 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .page-modal-head .eyebrow{margin:0 0 3px}
 .page-modal-head h2{margin:0;font:800 24px/1.3 var(--serif)}
 .page-modal-tools{display:flex;gap:7px;align-items:center}
+.page-modal-context{margin:0;color:var(--muted);font-size:11.5px;line-height:1.55}
+.page-modal-context b{color:var(--ink-2);font-weight:700}
 .page-modal-quote{margin:0;padding:9px 12px;border-left:3px solid var(--amber);background:#f2ecdf;border-radius:0 8px 8px 0;color:var(--ink-2);font:600 13px/1.7 var(--serif);max-height:92px;overflow:auto}
 .page-scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#dfd7c9;min-height:200px;max-height:66vh;text-align:center;padding:10px}
 .page-scroll img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:4px;background:#fff;box-shadow:0 3px 13px rgba(0,0,0,.13)}
 .page-scroll.is-zoomed img{max-width:none;width:1500px}
-.page-modal-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:11.5px}
+.page-modal-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 12px;color:var(--muted);font-size:11.5px}
+.page-modal-foot>span{flex:1 1 260px;line-height:1.55}
+.page-pager{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.page-pager .btn{padding:6px 11px;font-size:12px}
 .toast{position:fixed;z-index:200;left:50%;bottom:26px;transform:translate(-50%,16px);opacity:0;pointer-events:none;background:#153f36;color:#fcf4e4;border:1px solid rgba(239,205,140,.35);border-radius:999px;padding:9px 18px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.25s}
 .toast.is-show{opacity:1;transform:translate(-50%,0)}
 
@@ -560,7 +565,10 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .page-modal-head{padding-right:0}
   .page-modal-head h2{font-size:20px}
   .page-scroll{max-height:66vh}
-  .page-modal-foot{font-size:10.5px}
+  .page-modal-foot{font-size:10.5px;align-items:stretch}
+  .page-modal-foot>span{flex-basis:100%}
+  .page-pager{justify-content:space-between}
+  .page-pager .btn{padding:7px 9px;font-size:11px}
   .search-box kbd{display:none}
   .modal-x.floating{top:11px;right:11px}
 }

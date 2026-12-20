@@ -275,9 +275,18 @@
     <div class="modal-backdrop" data-close-modal="pageModal"></div>
     <section class="modal page-modal" role="dialog" aria-modal="true" aria-label="教材原页">
       <header class="page-modal-head"><div><p class="eyebrow" id="pageModalKicker">教材原页</p><h2 id="pageModalTitle"></h2></div><div class="page-modal-tools"><button class="btn btn-small" id="pageZoomBtn" type="button"><svg class="icon"><use href="#i-maximize"/></svg>放大</button><button type="button" class="modal-x floating" data-close-modal="pageModal" aria-label="关闭原页"><svg class="icon"><use href="#i-x"/></svg></button></div></header>
+      <p class="page-modal-context" id="pageModalContext"></p>
       <p class="page-modal-quote" id="pageModalQuote"></p>
       <div class="page-scroll" id="pageScroll"><img id="pageImage" alt="教材原页"></div>
-      <footer class="page-modal-foot"><span id="pageModalFoot"></span><button class="btn" id="pageBackBtn" type="button">返回图谱</button></footer>
+      <footer class="page-modal-foot">
+        <span id="pageModalFoot"></span>
+        <div class="page-pager" role="group" aria-label="教材原页翻页">
+          <button class="btn btn-small" id="pagePrevBtn" type="button">← 上一页</button>
+          <button class="btn btn-small btn-quiet" id="pageOriginBtn" type="button">回到出处</button>
+          <button class="btn btn-small" id="pageNextBtn" type="button">下一页 →</button>
+          <button class="btn btn-small btn-quiet" id="pageBackBtn" type="button">返回原处</button>
+        </div>
+      </footer>
     </section>
   </div>
 
