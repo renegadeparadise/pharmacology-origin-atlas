@@ -331,13 +331,17 @@
       def.addEventListener('click', () => { if (state.termCloze) card.classList.toggle('is-revealed'); });
       const foot = el('footer', 'term-source-line');
       const src = el('span', 'term-source');
-      src.append(document.createTextNode(`第${pad2(t.chapterNum)}章 ${t.chapterShort} · 教材 `), el('b', '', `p.${t.book_page}`));
+      src.append(document.createTextNode(`第${pad2(t.chapterNum)}章 ${t.chapterShort} · 教材 `), el('b', '', t.bookPageLabel || `p.${t.book_page}`));
       const actions = el('span', 'term-actions');
       const goBtn = el('button', 'term-graph', '去本章图谱 →'); goBtn.type = 'button';
       goBtn.addEventListener('click', () => go('graph', { chapterId: t.chapterId }));
-      const pg = el('button', 'page-link'); pg.type = 'button'; pg.append(icon('page'), document.createTextNode('看原页'));
-      pg.addEventListener('click', () => openPageModal(t.pdf_page, t.id));
-      actions.append(goBtn, pg);
+      (t.pdf_pages || [t.pdf_page]).forEach(pnum => {
+        const pg = el('button', 'page-link'); pg.type = 'button';
+        const label = (t.pdf_pages || []).length > 1 ? `p.${pnum - 21} 原页` : '看原页';
+        pg.append(icon('page'), document.createTextNode(label));
+        pg.addEventListener('click', () => openPageModal(pnum, t.id));
+        actions.append(pg);
+      });
       foot.append(src, actions);
       card.append(head, def, foot);
       holder.appendChild(card);
@@ -991,7 +995,7 @@
         const tt = el('span', 'sr-title'); appendHighlighted(tt, t.term, terms);
         const s = el('span', 'sr-snippet'); appendHighlighted(s, t.text, terms);
         x.append(tt, s);
-        b.append(el('span', 'sr-kind k-term', '名词'), x, el('span', 'sr-meta', `p.${t.book_page}`));
+        b.append(el('span', 'sr-kind k-term', '名词'), x, el('span', 'sr-meta', t.bookPageLabel || `p.${t.book_page}`));
       } else {
         const q = r.q; const x = el('span', 'sr-body');
         const t = el('span', 'sr-title'); appendHighlighted(t, `${q.hubName}${q.tag ? ' · ' + q.tag : ''}`, terms);
@@ -1018,7 +1022,7 @@
   // ---------- Evidence modal ----------
   function openPageModal(pdfPage, quoteId) {
     const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || null) : null;
-    const bookPage = q ? q.book_page : (Number(pdfPage) - 21);
+    const bookPage = Number(pdfPage) - 21;
     state.pageContext = { pdfPage, quoteId };
     $('#pageModalKicker').textContent = '教材原页 · 对照核验';
     $('#pageModalTitle').textContent = `《药理学》第5版 · 教材 p.${bookPage}`;
