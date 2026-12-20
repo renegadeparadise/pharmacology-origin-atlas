@@ -7,6 +7,10 @@
   const chapters = DATA.chapters;
   const TERMS = DATA.terms || [];
   const TERM_BY_ID = new Map(TERMS.map(t => [t.id, t]));
+  const LECTURE = DATA.lecture || { chapters: [] };
+  const NOTES = DATA.notes || { pages: [] };
+  const LECTURE_BY_ID = new Map();
+  for (const lc of LECTURE.chapters) for (const b of lc.blocks) if (b.id) LECTURE_BY_ID.set(b.id, b);
   const PDF_FIRST_PAGE = 22;
   const PDF_LAST_PAGE = DATA.totalPdfPages || 456;
   const chapterById = new Map(chapters.map(c => [c.id, c]));
@@ -115,6 +119,10 @@
     termFilter: 'all',
     termCloze: false,
     termFocus: null,
+    lectureRedOnly: false,
+    lectureFocus: null,
+    lectureSource: 'red',
+    notesFocus: null,
     pageContext: null,
     toastTimer: null,
   };
@@ -354,6 +362,112 @@
       state.termFocus = null;
       if (target) requestAnimationFrame(() => { target.classList.add('is-term-focus'); target.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => target.classList.remove('is-term-focus'), 1800); });
     }
+  }
+
+  // ---------- Final two classes: red-letter textbook excerpts ----------
+  function appendRedRanges(target, text, ranges) {
+    let pos = 0;
+    for (const [start, end] of ranges || []) {
+      if (start > pos) target.appendChild(document.createTextNode(text.slice(pos, start)));
+      const s = el('span', 'lec-red', text.slice(start, end));
+      target.appendChild(s);
+      pos = end;
+    }
+    if (pos < text.length) target.appendChild(document.createTextNode(text.slice(pos)));
+  }
+
+  function lecturePagesLabel(pages) {
+    if (!pages || !pages.length) return '';
+    if (pages.length === 1) return `p.${pages[0]}`;
+    if (pages.length === 2 && pages[1] === pages[0] + 1) return `p.${pages[0]}–${pages[1]}`;
+    return pages.map(p => `p.${p}`).join('、');
+  }
+
+  function renderLecture() {
+    const list = $('#lectureList');
+    const openIds = new Set($$('#lectureList details[open]').map(d => d.dataset.lecChapter));
+    list.innerHTML = '';
+    let paragraphTotal = 0;
+    LECTURE.chapters.forEach((lc, ci) => {
+      const details = el('details', 'lec-chapter'); details.dataset.lecChapter = lc.id;
+      const paras = lc.blocks.filter(b => b.kind === 'p'); paragraphTotal += paras.length;
+      const summary = el('summary');
+      const onlyChapter = lc.chapterLabel.match(/^第[^章]+章/)[0];
+      const badge = el('span', 'lec-chapter-no', onlyChapter);
+      summary.append(badge, el('span', 'lec-chapter-title', lc.title), el('span', 'lec-chapter-meta', `${paras.length} 段教材原文`));
+      const body = el('div', 'lec-body');
+      for (const b of lc.blocks) {
+        if (b.kind === 'h') {
+          const h = el('h3', 'lec-heading'); appendRedRanges(h, b.text, b.red); body.appendChild(h);
+        } else {
+          const p = el('div', 'lec-para' + (b.red && b.red.length ? ' has-red' : ''));
+          p.id = b.id; p.dataset.lecBlock = b.id;
+          appendRedRanges(p, b.text, b.red);
+          if (b.pdf_pages && b.pdf_pages.length) {
+            const foot = el('div', 'lec-para-foot');
+            foot.append(el('span', 'lec-pages-label', '教材原页'));
+            const pg = el('button', 'page-link'); pg.type = 'button';
+            pg.append(icon('page'), document.createTextNode(lecturePagesLabel(b.pages)));
+            pg.title = `打开教材 ${lecturePagesLabel(b.pages)} 的原页`;
+            pg.addEventListener('click', () => openPageModal(b.pdf_page, b.id));
+            foot.appendChild(pg); p.appendChild(foot);
+          }
+          body.appendChild(p);
+        }
+      }
+      if (ci === 0 || openIds.has(lc.id)) details.open = true;
+      details.append(summary, body);
+      list.appendChild(details);
+    });
+    $('#lectureChapterCount').textContent = String(LECTURE.chapters.length);
+    $('#lectureBlockCount').textContent = String(paragraphTotal || LECTURE.paragraphBlocks || 0);
+    $('#notesPageCount').textContent = String(NOTES.pages.length);
+    list.classList.toggle('is-red-only', !!state.lectureRedOnly);
+    renderNotes();
+    applyLectureSource();
+    if (state.lectureFocus) {
+      const id = state.lectureFocus; state.lectureFocus = null;
+      const target = document.getElementById(id);
+      if (target) {
+        const det = target.closest('details'); if (det) det.open = true;
+        requestAnimationFrame(() => { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); target.classList.add('is-lec-focus'); setTimeout(() => target.classList.remove('is-lec-focus'), 2000); });
+      }
+    }
+  }
+
+  function renderNotes() {
+    const list = $('#notesList'); if (!list) return;
+    const openPages = new Set($$('#notesList details[open]').map(d => d.dataset.notesPage));
+    list.innerHTML = '';
+    NOTES.pages.forEach((np, i) => {
+      const details = el('details', 'lec-chapter notes-page'); details.dataset.notesPage = String(np.page);
+      const summary = el('summary');
+      const no = el('span', 'notes-page-no', `笔记 p.${np.page}`);
+      summary.append(no, el('span', 'notes-page-title', `笔记总结 · 第 ${np.page} 页`), el('span', 'lec-chapter-meta', `${np.text.length} 字`));
+      const body = el('div', 'notes-page-body');
+      const text = el('p', 'notes-page-text', np.text);
+      body.append(text);
+      details.append(summary, body);
+      if (openPages.has(String(np.page)) || (!openPages.size && i === 0)) details.open = true;
+      list.appendChild(details);
+    });
+    if (state.notesFocus) {
+      const pno = String(state.notesFocus); state.notesFocus = null;
+      const target = list.querySelector(`details[data-notes-page="${pno}"]`);
+      if (target) {
+        target.open = true;
+        requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+      }
+    }
+  }
+
+  function applyLectureSource() {
+    const src = state.lectureSource === 'notes' ? 'notes' : 'red';
+    state.lectureSource = src;
+    $$('.lec-source-tab').forEach(b => b.classList.toggle('is-active', b.dataset.lectureSource === src));
+    const rp = $('#lecturePanel'), np = $('#notesPanel');
+    if (rp) rp.hidden = src !== 'red';
+    if (np) np.hidden = src !== 'notes';
   }
 
   // ---------- Graph ----------
@@ -953,7 +1067,25 @@
       else if (terms.length > 1 && terms.every(x => hay.includes(normalizeForSearch(x)))) score = 70;
       if (score) out.push({ kind: 'term', score, term: t });
     }
-    const pageKey = o => o.q ? o.q.book_page : o.term ? o.term.book_page : o.ch.num;
+    for (const lc of LECTURE.chapters) {
+      for (const b of lc.blocks) {
+        if (b.kind !== 'p') continue;
+        const textN = normalizeForSearch(b.text);
+        const hay = normalizeForSearch(`${lc.chapterLabel} ${lc.title} ${b.text}`);
+        let score = 0;
+        if (textN.includes(phrase)) score = 92;
+        else if (terms.length > 1 && terms.every(t => hay.includes(normalizeForSearch(t)))) score = 58;
+        const topicN = normalizeForSearch(b.topic || '');
+        if (topicN && topicN.includes(phrase)) score = Math.max(score, textN.includes(phrase) ? 128 : 118);
+        if (score) out.push({ kind: 'lecture', score, ch: lc, block: b });
+      }
+    }
+    for (const np of NOTES.pages) {
+      const textN = normalizeForSearch(np.text);
+      if (textN.includes(phrase)) out.push({ kind: 'notes', score: 86, page: np });
+      else if (terms.length > 1 && terms.every(t => textN.includes(normalizeForSearch(t)))) out.push({ kind: 'notes', score: 54, page: np });
+    }
+    const pageKey = o => o.q ? o.q.book_page : o.term ? o.term.book_page : o.block ? (o.block.book_page || 999) : o.page ? o.page.page : o.ch.num;
     out.sort((a, b) => b.score - a.score || pageKey(a) - pageKey(b));
     return out.slice(0, 36);
   }
@@ -970,6 +1102,16 @@
       } else target.appendChild(document.createTextNode(piece));
       re.lastIndex = 0;
     }
+  }
+  function searchContextSnippet(text, raw) {
+    const q = raw.trim().toLowerCase();
+    if (!q) return text.slice(0, 220);
+    const lower = text.toLowerCase();
+    let at = lower.indexOf(q);
+    if (at < 0) for (const t of q.split(/\s+/)) { if (t) { at = lower.indexOf(t); if (at >= 0) break; } }
+    if (at < 0) return text.slice(0, 220);
+    const start = Math.max(0, at - 65), end = Math.min(text.length, at + q.length + 145);
+    return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`;
   }
   function renderSearch(raw) {
     const holder = $('#searchResults'), hints = $('#searchHints');
@@ -998,6 +1140,18 @@
         const s = el('span', 'sr-snippet'); appendHighlighted(s, t.text, terms);
         x.append(tt, s);
         b.append(el('span', 'sr-kind k-term', '名词'), x, el('span', 'sr-meta', t.bookPageLabel || `p.${t.book_page}`));
+      } else if (r.kind === 'lecture') {
+        const ch = r.ch, blk = r.block; const x = el('span', 'sr-body');
+        const tt = el('span', 'sr-title'); appendHighlighted(tt, ch.title + (blk.topic ? ` · ${blk.topic}` : ''), terms);
+        const s = el('span', 'sr-snippet'); appendHighlighted(s, blk.text, terms);
+        x.append(tt, s);
+        b.append(el('span', 'sr-kind k-lecture', '红字'), x, el('span', 'sr-meta', blk.pages.length ? `p.${blk.pages[0]}` : '课堂'));
+      } else if (r.kind === 'notes') {
+        const x = el('span', 'sr-body');
+        const tt = el('span', 'sr-title', `笔记总结 · 第 ${r.page.page} 页`);
+        const s = el('span', 'sr-snippet'); appendHighlighted(s, searchContextSnippet(r.page.text, query), terms);
+        x.append(tt, s);
+        b.append(el('span', 'sr-kind k-notes', '笔记'), x, el('span', 'sr-meta', `p.${r.page.page}`));
       } else {
         const q = r.q; const x = el('span', 'sr-body');
         const t = el('span', 'sr-title'); appendHighlighted(t, `${q.hubName}${q.tag ? ' · ' + q.tag : ''}`, terms);
@@ -1009,6 +1163,8 @@
         if (r.kind === 'chapter') go('graph', { chapterId: r.ch.id });
         else if (r.kind === 'hub') go('graph', { chapterId: r.ch.id, selection: `hub:${r.hi}` });
         else if (r.kind === 'term') { state.termFilter = 'all'; state.termFocus = r.term.id; go('terms'); }
+        else if (r.kind === 'lecture') { state.lectureSource = 'red'; state.lectureFocus = r.block.id; go('lecture'); }
+        else if (r.kind === 'notes') { state.lectureSource = 'notes'; state.notesFocus = r.page.page; go('lecture'); }
         else go('graph', { chapterId: r.ch.id, selection: `leaf:${r.q.id}` });
       });
       holder.appendChild(b);
@@ -1065,7 +1221,7 @@
     const ctx = state.pageContext; if (!ctx) return;
     const page = Math.max(PDF_FIRST_PAGE, Math.min(PDF_LAST_PAGE, Number(pdfPage)));
     ctx.pdfPage = page;
-    const q = ctx.quoteId ? (quoteById.get(ctx.quoteId) || TERM_BY_ID.get(ctx.quoteId) || null) : null;
+    const q = ctx.quoteId ? (quoteById.get(ctx.quoteId) || TERM_BY_ID.get(ctx.quoteId) || LECTURE_BY_ID.get(ctx.quoteId) || null) : null;
     const onSource = !q || ctx.sourcePages.includes(page);
     const label = `p.${page - 21}`;
     const origin = originLabel(ctx.sourcePages);
@@ -1104,7 +1260,7 @@
   }
 
   function openPageModal(pdfPage, quoteId) {
-    const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || null) : null;
+    const q = quoteId ? (quoteById.get(quoteId) || TERM_BY_ID.get(quoteId) || LECTURE_BY_ID.get(quoteId) || null) : null;
     const sourcePages = q ? [...new Set(q.pdf_pages || [q.pdf_page || Number(pdfPage)])] : [Number(pdfPage)];
     state.pageContext = { pdfPage: Number(pdfPage), sourcePdfPage: Number(pdfPage), quoteId, sourcePages };
     $('#pageModalKicker').textContent = '教材原页 · 可前后翻页';
@@ -1118,6 +1274,7 @@
   function readHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ''));
     if (!h) return null;
+    if (h === 'lecture') return { view: 'lecture' };
     if (h === 'terms') return { view: 'terms' };
     if (h === 'exam') return { view: 'exam' };
     if (h === 'practice') return { view: 'practice' };
@@ -1156,6 +1313,9 @@
         rebuildDeck();
       }
       renderPractice();
+    } else if (route.view === 'lecture') {
+      switchView('lecture');
+      renderLecture();
     } else if (route.view === 'terms') {
       switchView('terms');
       renderTerms();
@@ -1187,6 +1347,8 @@
       if (location.hash === '#exam') { state.view = 'exam'; renderExam(); } else location.hash = '#exam';
     } else if (view === 'terms') {
       if (location.hash === '#terms') { state.view = 'terms'; renderTerms(); } else location.hash = '#terms';
+    } else if (view === 'lecture') {
+      if (location.hash === '#lecture') { state.view = 'lecture'; renderLecture(); } else location.hash = '#lecture';
     } else if (view === 'index') {
       if (location.hash === '#index') { state.view = 'index'; renderIndex(); } else location.hash = '#index';
     }
@@ -1197,6 +1359,7 @@
     $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
       const v = b.dataset.view;
       if (v === 'graph') go('graph', { chapterId: state.chapterId });
+      else if (v === 'lecture') go('lecture');
       else if (v === 'terms') go('terms');
       else if (v === 'exam') go('exam');
       else if (v === 'practice') startPractice(state.practiceScope || 'all');
@@ -1205,7 +1368,11 @@
     $$('[data-go="graph"]').forEach(b => b.addEventListener('click', () => go('graph', { chapterId: state.chapterId })));
     $('#searchTrigger').addEventListener('click', openSearch);
     $('#termClozeToggle').addEventListener('click', () => { state.termCloze = !state.termCloze; renderTerms(); });
-    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文，另有 ${c.terms} 条名词解释；合计引用 ${c.pages} 个教材书页。原页查看器可在教材 p.1–${PDF_LAST_PAGE - 21} 之间连续前后翻页；${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
+    $('#lectureExpandAll').addEventListener('click', () => $$('#lectureList details').forEach(d => { d.open = true; }));
+    $('#lectureCollapseAll').addEventListener('click', () => $$('#lectureList details').forEach(d => { d.open = false; }));
+    $('#lectureRedOnly').addEventListener('change', ev => { state.lectureRedOnly = ev.target.checked; $('#lectureList').classList.toggle('is-red-only', state.lectureRedOnly); });
+    $$('.lec-source-tab').forEach(b => b.addEventListener('click', () => { state.lectureSource = b.dataset.lectureSource; applyLectureSource(); }));
+    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文、${c.terms} 条名词解释，以及《最后两节课·红字版》${c.lectureChapters} 章、${c.lectureBlocks} 段课堂原文和 ${c.notesPages} 页笔记总结速记；合计引用 ${c.pages} 个教材书页。原页查看器可在教材 p.1–${PDF_LAST_PAGE - 21} 之间连续前后翻页；${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
     $('#railScrim').addEventListener('click', closeRail);
     $('#railClose').addEventListener('click', closeRail);

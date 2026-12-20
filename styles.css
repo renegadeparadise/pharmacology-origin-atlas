@@ -307,6 +307,53 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .practice-tip{margin-top:14px;text-align:center;color:var(--muted);font-size:11.5px}
 .practice-tip kbd{margin:0 2px;vertical-align:middle}
 
+/* final-review red-letter view */
+.lecture-head{margin-bottom:19px}
+.lecture-summary{display:flex;align-items:flex-start;gap:8px;white-space:nowrap;color:var(--muted);font-size:12px;padding:4px 8px 0 0;line-height:1.5}
+.lecture-summary strong{font:800 45px/1 var(--serif);color:#245b80}
+.lecture-summary b{color:var(--ink-2);font:700 15px/1.5 var(--serif)}
+.lecture-source-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 9px}
+.lec-source-tab{border:1px solid #ccd4cf;background:rgba(255,253,248,.7);border-radius:999px;padding:8px 14px;font-size:12.5px;font-weight:700;color:var(--ink-2);transition:.18s}
+.lec-source-tab:hover{border-color:#2b7f90;background:#f6fbfc}
+.lec-source-tab.is-active{background:#1e506d;border-color:#1e506d;color:#fff7e9}
+.notes-banner{margin:2px 2px 12px;padding:10px 13px;border-left:3px solid #b27e32;border-radius:0 8px 8px 0;background:#fbf0d9;color:#6d5732;font-size:12px;line-height:1.75}
+.lecture-panel{border:1px solid var(--line);border-radius:22px;background:rgba(255,253,248,.78);box-shadow:0 12px 30px rgba(33,55,44,.06);padding:14px 17px 19px}
+.lecture-toolbar{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;padding:0 2px 13px;border-bottom:1px dashed var(--line)}
+.lecture-tools{display:flex;align-items:center;gap:6px}
+.lecture-only-red{display:inline-flex;align-items:center;gap:5px;color:var(--ink-2);font-size:12px;font-weight:600;cursor:pointer}
+.lecture-only-red input{accent-color:#a53a2d}
+.lecture-note{margin-left:auto;color:var(--muted);font-size:11px}
+.lecture-list{display:flex;flex-direction:column;gap:9px;margin-top:13px}
+.lec-chapter{border:1px solid #dfd8c9;border-radius:14px;background:#fffdf8;overflow:hidden}
+.lec-chapter summary{display:flex;align-items:center;gap:7px 10px;list-style:none;cursor:pointer;padding:12px 14px;color:var(--ink);font-size:15px;font-weight:700}
+.lec-chapter summary::-webkit-details-marker{display:none}
+.lec-chapter summary::after{content:'＋';margin-left:auto;color:#987957;font-size:17px;font-weight:400}
+.lec-chapter[open] summary::after{content:'－'}
+.lec-chapter summary:hover{background:#faf4e7}
+.lec-chapter[open] summary{border-bottom:1px dashed var(--line)}
+.lec-chapter-no{display:inline-flex;align-items:center;justify-content:center;min-width:31px;height:24px;padding:0 6px;border-radius:6px;background:#e4edf5;color:#2a658c;font:700 11px/1 var(--sans);white-space:nowrap}
+.lec-chapter-title{font-family:var(--serif);font-size:19px}
+.lec-chapter-meta{color:var(--muted);font-size:11px;font-weight:400}
+.lec-body{padding:4px 16px 15px}
+.lec-heading{margin:16px 0 7px;padding-left:9px;border-left:3px solid #2b7f90;font:700 15.5px/1.65 var(--serif);color:#1e506d;letter-spacing:.01em}
+.lec-heading:first-child{margin-top:9px}
+.lec-para{margin:0 0 10px;padding:0 0 9px;border-bottom:1px dotted #ebe3d4;font:500 15px/1.92 var(--serif);color:var(--ink);letter-spacing:.005em;overflow-wrap:anywhere}
+.lec-para:last-child{border-bottom:0;margin-bottom:0}
+.lec-red{color:#b3261e;font-weight:700}
+.lec-para-foot{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:5px}
+.lec-para-foot .page-link{font-size:11px;padding:0}
+.lec-para-foot .lec-pages-label{color:var(--muted);font-size:10.5px}
+.lec-para.is-lec-focus{background:#f9edc9;border-radius:6px;box-shadow:0 0 0 5px #f9edc9;transition:background 1.5s}
+.lecture-list.is-red-only .lec-para:not(.has-red){display:none}
+.lecture-list.is-red-only .lec-para.has-red{padding-left:0}
+.notes-list{display:flex;flex-direction:column;gap:8px}
+.notes-page{background:#fffdf7}
+.notes-page summary{padding:10px 13px}
+.notes-page-no{display:inline-flex;align-items:center;justify-content:center;min-width:41px;height:23px;border-radius:5px;background:#eee6d8;color:#7c5a34;font:700 10.5px/1 var(--sans);padding:0 6px}
+.notes-page-title{font:700 15px/1.5 var(--serif)}
+.notes-page-body{padding:10px 16px 14px}
+.notes-page-text{margin:0;white-space:pre-wrap;font:500 14px/1.85 var(--serif);color:var(--ink);overflow-wrap:anywhere}
+
 /* glossary / 名词解释 */
 .terms-head{margin-bottom:20px}
 .terms-summary{display:flex;align-items:baseline;gap:7px;white-space:nowrap;color:var(--muted);font-size:12px;padding:0 8px 5px 0}
@@ -414,6 +461,8 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .sr-kind.k-chapter{background:var(--amber-bg);color:#7e5b1e}
 .sr-kind.k-quote{background:var(--coral-bg);color:var(--coral)}
 .sr-kind.k-term{background:#d9eee8;color:#1c6f68}
+.sr-kind.k-lecture{background:#f1e4d0;color:#8a551d}
+.sr-kind.k-notes{background:#eee3f0;color:#6b3c78}
 .sr-body{min-width:0;flex:1}
 .sr-title{display:block;font-size:13px;font-weight:700;color:var(--ink);line-height:1.6}
 .sr-snippet{display:block;font-size:12px;line-height:1.68;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
@@ -503,7 +552,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .brand-cn{font-size:21px}
   .brand-sub{display:none}
   .main-nav{margin-left:0;gap:1px;padding:3px;order:3;flex:1 1 100%;justify-content:space-between;margin-bottom:8px}
-  .nav-tab{padding:6px 4px;font-size:12px;flex:1;letter-spacing:0;white-space:nowrap}
+  .nav-tab{padding:6px 2px;font-size:11.5px;flex:1;letter-spacing:0;white-space:nowrap}
   .top-progress{display:none}
   .search-trigger{padding:0 10px}
   .round-btn{height:35px;min-width:35px}
@@ -531,6 +580,17 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .practice-stats{align-items:flex-start;flex-direction:row;gap:7px;align-items:baseline}
   .practice-stats strong{font-size:20px}
   .terms-list{grid-template-columns:1fr}
+  .lecture-panel{padding:12px 10px 15px}
+  .lec-source-tab{padding:7px 10px;font-size:11.5px}
+  .notes-page-body{padding:9px 11px 12px}
+  .notes-page-text{font-size:13.5px;line-height:1.8}
+  .lecture-tools .btn{padding:6px 10px}
+  .lecture-note{margin-left:0;flex-basis:100%}
+  .lec-chapter summary{padding:11px 11px;font-size:13px}
+  .lec-chapter-title{font-size:17px}
+  .lec-body{padding:3px 11px 12px}
+  .lec-heading{font-size:14.5px;margin-top:13px}
+  .lec-para{font-size:14.5px;line-height:1.88}
   .terms-panel{padding:13px 12px 17px}
   .terms-toolbar{flex-direction:column;align-items:stretch}
   .terms-toolbar .tool-toggle{align-self:flex-end}
@@ -576,7 +636,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .search-box kbd{display:none}
   .modal-x.floating{top:11px;right:11px}
 }
-@media (min-width:821px) and (max-width:1000px){
+@media (min-width:821px) and (max-width:1120px){
   .nav-tab{padding:7px 11px;font-size:12.5px}
   .top-progress{display:none}
 }
@@ -584,7 +644,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
   .brand-cn{font-size:19px}
   .brand{gap:6px}
   .brand-mark,.brand-mark svg{width:30px;height:30px}
-  .nav-tab{font-size:11.5px}
+  .nav-tab{font-size:10.8px}
   .round-btn{padding:0 9px}
   .lead-stats i{display:none}
   .lead-stats{gap:7px 14px}
