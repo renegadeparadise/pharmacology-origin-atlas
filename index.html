@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#153f36">
+  <meta name="robots" content="noindex,nofollow">
+  <title>药理学 · 原文图谱</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.2"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.4-6.5 9.5-6.5S21.5 12 21.5 12 18.1 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.8 5.8A10 10 0 0 1 12 5.5c6.1 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.6M6.3 7.2A17 17 0 0 0 2.5 12S5.9 18.5 12 18.5a10 10 0 0 0 2.3-.2M10 10a2.8 2.8 0 0 0 4 4"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16ZM4 21.5A2.5 2.5 0 0 1 6.5 19H20v3H6.5A2.5 2.5 0 0 1 4 19.5v2Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 6.8"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3c4.5 0 7.5 10 12 10h3M18 14l3 3-3 3M3 17h3c1.6 0 3.1-1.2 4.5-2.8M13.5 8.9C14.8 7.6 16.2 7 18 7h3M18 4l3 3-3 3"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M4 8a8 8 0 0 1 14-3l2 2M20 3v4h-4M20 16a8 8 0 0 1-14 3l-2-2M4 21v-4h4"/></symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4"/></symbol>
+    <symbol id="i-page" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6V3ZM15 3v4h4M9 12h7M9 16h5"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" type="button" data-go="graph" aria-label="返回专注图谱">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="21" fill="none"/><path d="M12 25 21 13l11 7-4 12-12-1-4-6Z" fill="none"/><circle cx="12" cy="25" r="3.1"/><circle cx="21" cy="13" r="3.4"/><circle cx="32" cy="20" r="2.7"/><circle cx="28" cy="32" r="3"/></svg>
+        </span>
+        <span class="brand-text"><span class="brand-cn">药理学</span><span class="brand-sub">原文图谱</span></span>
+        <span class="brand-ed">第5版</span>
+      </button>
+
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-tab is-active" type="button" data-view="graph">专注图谱</button>
+        <button class="nav-tab" type="button" data-view="exam">考点速览</button>
+        <button class="nav-tab" type="button" data-view="practice">闭卷抽背</button>
+        <button class="nav-tab" type="button" data-view="index">全书索引</button>
+      </nav>
+
+      <div class="top-actions">
+        <div class="top-progress" title="本章掌握进度保存在本机">
+          <span class="top-progress-label">已掌握</span>
+          <strong id="topMastered">0</strong><span>/49章</span>
+        </div>
+        <button class="round-btn search-trigger" id="searchTrigger" type="button" aria-label="搜索教材原文">
+          <svg class="icon"><use href="#i-search"/></svg><span class="search-trigger-text">搜索原文</span><kbd>/</kbd>
+        </button>
+        <button class="round-btn" id="infoTrigger" type="button" aria-label="使用说明与来源">
+          <svg class="icon"><use href="#i-info"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app">
+    <section class="view is-active" id="viewGraph" aria-label="专注图谱">
+      <section class="lead">
+        <div class="lead-main">
+          <p class="eyebrow">《药理学》第5版 · 新世纪第五版 · 全国中医药行业高等教育“十四五”规划教材</p>
+          <h1>教材原文，连成一张图。</h1>
+          <p class="lead-people">张硕峰　方晓艳　主编<span>中国中医药出版社</span></p>
+        </div>
+        <div class="lead-stats" aria-label="图谱收录统计">
+          <div><strong>9</strong><span>篇</span></div><i></i>
+          <div><strong>49</strong><span>章</span></div><i></i>
+          <div><strong id="statHubs">154</strong><span>个原文节点</span></div><i></i>
+          <div><strong id="statQuotes">440</strong><span>条逐字校验摘录</span></div>
+        </div>
+      </section>
+
+      <div class="graph-layout">
+        <div class="rail-scrim" id="railScrim"></div>
+        <aside class="rail" id="chapterRail" aria-label="教材章节目录">
+          <div class="rail-head">
+            <div>
+              <span class="rail-kicker">全书目录</span>
+              <h2>9篇 · 49章</h2>
+            </div>
+            <button class="rail-close" id="railClose" type="button" aria-label="关闭目录"><svg class="icon"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="rail-progress">
+            <div class="rail-progress-top"><span>本章掌握进度</span><strong id="railProgressText">0 / 49</strong></div>
+            <div class="progress-track"><span id="railProgressBar"></span></div>
+          </div>
+          <nav class="chapter-tree" id="chapterTree"></nav>
+          <div class="rail-foot">
+            <svg class="icon"><use href="#i-book"/></svg>
+            <span>摘录后均标注<br>教材书页，可回看原页。</span>
+          </div>
+        </aside>
+
+        <section class="graph-main" aria-label="章节原文图谱">
+          <header class="chapter-head">
+            <div class="chapter-head-copy">
+              <div class="chapter-breadcrumb"><button id="openRail" class="mobile-rail-btn" type="button"><svg class="icon"><use href="#i-menu"/></svg>目录</button><span id="chapterPart"></span><span class="crumb-sep">/</span><span id="chapterNo"></span></div>
+              <div class="chapter-title-line"><h1 id="chapterTitle"></h1><span class="stars" id="chapterStars" aria-label="考点星级"></span></div>
+              <p class="chapter-sub" id="chapterSub"></p>
+            </div>
+            <div class="chapter-actions">
+              <button class="btn btn-primary" id="masteredBtn" type="button"><svg class="icon"><use href="#i-check"/></svg><span>标记本章已掌握</span></button>
+              <button class="btn" id="practiceHereBtn" type="button"><svg class="icon"><use href="#i-flip"/></svg><span>抽背本章</span></button>
+            </div>
+          </header>
+
+          <div class="hub-tabs" id="hubTabs" aria-label="本章节点"></div>
+          <div class="chapter-exam-strip" id="chapterExamStrip" hidden>
+            <div class="chapter-exam-head"><span class="exam-seal">命题眼</span><span id="chapterExamSummary"></span></div>
+            <div class="chapter-exam-chips" id="chapterExamChips"></div>
+          </div>
+
+          <section class="graph-card" aria-label="章节知识网络">
+            <div class="graph-toolbar">
+              <div class="legend" aria-label="图例">
+                <span class="legend-label">图例</span>
+                <span><i class="dot tone-effect"></i>药理作用 / 机制</span>
+                <span><i class="dot tone-use"></i>临床应用</span>
+                <span><i class="dot tone-caution"></i>不良反应 / 禁忌</span>
+                <span><i class="dot tone-process"></i>体内过程</span>
+              </div>
+              <div class="graph-tools">
+                <span class="cloze-stat" id="clozeStat"></span>
+                <button class="tool-toggle" id="clozeToggle" type="button" aria-pressed="false"><svg class="icon"><use href="#i-eye-off"/></svg><span>遮住原文</span></button>
+              </div>
+            </div>
+            <div class="graph-world-wrap" id="graphWorldWrap">
+              <div class="graph-world" id="graphWorld">
+                <svg class="edges-layer" id="edgesLayer" aria-hidden="true"></svg>
+                <div class="nodes-layer" id="nodesLayer"></div>
+              </div>
+              <div class="graph-empty" id="graphEmpty" hidden></div>
+            </div>
+            <div class="mobile-map" id="mobileMap"></div>
+            <div class="graph-footnote" id="graphFootnote"></div>
+          </section>
+
+          <section class="excerpt-panel" id="excerptPanel" aria-live="polite">
+            <div class="excerpt-empty" id="excerptEmpty">
+              <span class="excerpt-empty-icon"><svg class="icon"><use href="#i-search"/></svg></span>
+              <div><strong>点选图中的节点或原文卡片</strong><p>这里会单独放大它，并标出教材书页与原书页码。</p></div>
+            </div>
+            <div class="excerpt-detail" id="excerptDetail" hidden></div>
+          </section>
+
+          <footer class="chapter-footer">
+            <button class="chapter-jump" id="prevChapter" type="button"><svg class="icon"><use href="#i-left"/></svg><span><small>上一章</small><b></b></span></button>
+            <span class="chapter-footer-center">全部知识文字均为教材原文摘录</span>
+            <button class="chapter-jump next" id="nextChapter" type="button"><span><small>下一章</small><b></b></span><svg class="icon"><use href="#i-right"/></svg></button>
+          </footer>
+        </section>
+      </div>
+    </section>
+
+    <section class="view" id="viewExam" aria-label="考点速览">
+      <header class="subpage-head exam-head">
+        <div>
+          <p class="eyebrow">考点速览 · 原文里的命题眼</p>
+          <h1>首选、禁用、最、解救。</h1>
+          <p>不另写口诀，只把教材原文里已经出现的命题眼检索出来并高亮。点击任意一条可回到对应图谱，或直接查看教材原页。</p>
+        </div>
+        <div class="exam-summary"><strong id="examCount">0</strong><span>条命题眼原文</span></div>
+      </header>
+      <div class="exam-panel">
+        <div class="exam-filters" id="examFilters" role="group" aria-label="按命题眼筛选"></div>
+        <p class="exam-caveat">以上仅为原文关键词检索线索，不是完整考点范围；系统没有改写任何教材文字。</p>
+        <div class="exam-list" id="examList"></div>
+      </div>
+    </section>
+
+    <section class="view" id="viewPractice" aria-label="闭卷抽背">
+      <div class="practice-wrap">
+        <header class="subpage-head">
+          <div>
+            <p class="eyebrow">闭卷抽背 · 先回忆，再揭示</p>
+            <h1>把原文，背成自己的。</h1>
+            <p>每张卡只留一个线索。想不起来就翻开；记住了就收进“已记住”。</p>
+          </div>
+          <div class="practice-stats"><span>本轮</span><strong id="practiceCounter">01 / 426</strong><span id="practiceKnownText">已记住 0 条</span></div>
+        </header>
+        <div class="practice-scope" id="practiceScope" role="group" aria-label="抽背范围"></div>
+        <div class="flash-stage">
+          <button class="flash-side-btn" id="practicePrev" type="button" aria-label="上一条"><svg class="icon"><use href="#i-left"/></svg></button>
+          <div class="flashcard" id="flashcard" tabindex="0" role="button" aria-label="点击翻转抽背卡">
+            <div class="flash-face flash-front" id="flashFront"></div>
+            <div class="flash-face flash-back" id="flashBack" hidden></div>
+          </div>
+          <button class="flash-side-btn" id="practiceNext" type="button" aria-label="下一条"><svg class="icon"><use href="#i-right"/></svg></button>
+        </div>
+        <div class="practice-controls">
+          <button class="btn" id="flipCardBtn" type="button"><svg class="icon"><use href="#i-flip"/></svg><span>显示原文</span><kbd>空格</kbd></button>
+          <button class="btn btn-primary" id="knownCardBtn" type="button"><svg class="icon"><use href="#i-check"/></svg><span>已记住，下一条</span></button>
+          <button class="btn" id="shufflePractice" type="button"><svg class="icon"><use href="#i-shuffle"/></svg><span>重新洗牌</span></button>
+        </div>
+        <div class="practice-tip"><kbd>←</kbd><kbd>→</kbd> 切换卡片　<kbd>空格</kbd> 翻转原文</div>
+      </div>
+    </section>
+
+    <section class="view" id="viewIndex" aria-label="全书索引">
+      <header class="subpage-head index-head">
+        <div>
+          <p class="eyebrow">全书索引 · 按教材篇章顺序</p>
+          <h1>一本书的完整脉络。</h1>
+          <p>9篇、49章逐章可达。每条知识文字都能回到教材书页。</p>
+        </div>
+        <div class="index-summary">
+          <div><strong id="indexChapterCount">49</strong><span>章</span></div>
+          <div><strong id="indexHubCount">154</strong><span>节点</span></div>
+          <div><strong id="indexQuoteCount">440</strong><span>原文</span></div>
+          <div><strong id="indexMasteredCount">0</strong><span>已掌握</span></div>
+        </div>
+      </header>
+      <div class="index-parts" id="indexParts"></div>
+    </section>
+  </main>
+
+  <div class="modal-layer" id="searchModal" hidden>
+    <div class="modal-backdrop" data-close-modal="searchModal"></div>
+    <section class="modal search-modal" role="dialog" aria-modal="true" aria-label="搜索教材原文">
+      <div class="search-box"><svg class="icon"><use href="#i-search"/></svg><input id="searchInput" type="search" placeholder="搜索药名、作用、应用或不良反应…" autocomplete="off" spellcheck="false" aria-label="搜索内容"><kbd>ESC</kbd><button type="button" class="modal-x" data-close-modal="searchModal" aria-label="关闭搜索"><svg class="icon"><use href="#i-x"/></svg></button></div>
+      <div class="search-hints" id="searchHints">可搜：阿托品、首过效应、过敏性休克、干咳、牙龈增生…</div>
+      <div class="search-results" id="searchResults"></div>
+    </section>
+  </div>
+
+  <div class="modal-layer" id="infoModal" hidden>
+    <div class="modal-backdrop" data-close-modal="infoModal"></div>
+    <section class="modal info-modal" role="dialog" aria-modal="true" aria-label="使用说明与内容来源">
+      <button type="button" class="modal-x floating" data-close-modal="infoModal" aria-label="关闭说明"><svg class="icon"><use href="#i-x"/></svg></button>
+      <p class="eyebrow">使用说明 · 内容来源</p>
+      <h2>这本书，怎么用？</h2>
+      <div class="info-grid">
+        <div><span>01</span><h3>专注图谱</h3><p>每章一张原文网络：章节 → 药名 / 考点 → 教材小标题 → 原文摘录。本章每条原文都完整显示，节点上的“N条”与图中卡片一一对应；点选节点可放大原文、核对书页。</p></div>
+        <div><span>02</span><h3>遮住原文</h3><p>在图谱中保留药名与小标题作为线索，只遮住原文内容。点击卡片逐条揭示，把“再认”变成“回忆”。</p></div>
+        <div><span>03</span><h3>闭卷抽背</h3><p>用章节、药名和小标题做提示，先口头回忆，再翻开对照原文。记住的条目会保存在本机。</p></div>
+        <div><span>04</span><h3>考点速览</h3><p>检索教材原文中已有的“首选、禁用、最、特征性、解救、拮抗”等命题眼，高亮并集中展示；点击可回到原图定位或直接核对书页。只标原文，不另写结论。</p></div>
+      </div>
+      <div class="info-source">
+        <h3>内容与校验</h3>
+        <p>教材底稿为张硕峰、方晓艳主编《药理学》（新世纪第五版，中国中医药出版社，2021）。知识图谱中的药名、小标题和全部原文摘录均取自教材转换文本，不加入自拟口诀或转述。</p>
+        <p id="infoCounts"></p>
+        <p>校验方式：每条摘录仅忽略空白字符，与教材转换文本逐字符比对；转换文本中的明显误识字，逐项对照原书页图修正，并在校验报告中留下修正记录；再定位至教材书页。全量结果见同目录校验报告。随附《药理学考点小册子》的星级仅用于章节排序，不替代教材原文。</p>
+        <p class="info-disclaimer">本页是复习用原文索引，不构成诊疗或用药建议；具体用药以教材、指南与医嘱为准。</p>
+      </div>
+      <div class="info-actions"><button class="btn" type="button" data-close-modal="infoModal">开始复习</button><button class="btn btn-quiet" type="button" id="resetProgress">清除本机学习记录</button></div>
+    </section>
+  </div>
+
+  <div class="modal-layer" id="pageModal" hidden>
+    <div class="modal-backdrop" data-close-modal="pageModal"></div>
+    <section class="modal page-modal" role="dialog" aria-modal="true" aria-label="教材原页">
+      <header class="page-modal-head"><div><p class="eyebrow" id="pageModalKicker">教材原页</p><h2 id="pageModalTitle"></h2></div><div class="page-modal-tools"><button class="btn btn-small" id="pageZoomBtn" type="button"><svg class="icon"><use href="#i-maximize"/></svg>放大</button><button type="button" class="modal-x floating" data-close-modal="pageModal" aria-label="关闭原页"><svg class="icon"><use href="#i-x"/></svg></button></div></header>
+      <p class="page-modal-quote" id="pageModalQuote"></p>
+      <div class="page-scroll" id="pageScroll"><img id="pageImage" alt="教材原页"></div>
+      <footer class="page-modal-foot"><span id="pageModalFoot"></span><button class="btn" id="pageBackBtn" type="button">返回图谱</button></footer>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1161 @@
+/* 药理学 · 原文图谱 — offline interaction layer */
+(function () {
+  'use strict';
+
+  const DATA = window.PHARM_DATA;
+  if (!DATA) { document.body.innerHTML = '<p style="padding:40px">未找到 data.js。</p>'; return; }
+  const chapters = DATA.chapters;
+  const chapterById = new Map(chapters.map(c => [c.id, c]));
+  const ALL_QUOTES = [];
+  const quoteById = new Map();
+  const HUB_QUOTES = new Map();
+
+  // 考点不是另写的总结：只把教材原文中已有的“命题眼”词找出来并高亮。
+  // 词表取自随附《药理学考点小册子》的使用说明：
+  // “首选、禁用、最、主要、特征性、解救、拮抗”等。
+  const EXAM_RULES = [
+    { key: '首选', re: /首选|一线/ },
+    { key: '禁用慎用', re: /禁用|忌用|不宜|慎用/ },
+    { key: '最', re: /最常见|最严重|最主要|最强|最有效|最安全|最敏感|最好|最突出|最明显|最早|最先|最适宜|最为常用|最常用|最大的|最高|最低|最适/ },
+    { key: '特征性', re: /特征性|特有|典型表现/ },
+    { key: '解救', re: /解救|抢救|复活|解毒/ },
+    { key: '拮抗', re: /拮抗/ },
+  ];
+  const EXAM_KEYS = EXAM_RULES.map(r => r.key);
+  function examFlagsFor(text) {
+    return EXAM_RULES.filter(r => r.re.test(text)).map(r => r.key);
+  }
+  function appendExamMarked(container, text) {
+    const pattern = new RegExp(EXAM_RULES.map(r => r.re.source).join('|'), 'g');
+    let last = 0, m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m.index > last) container.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const mark = document.createElement('mark');
+      mark.className = 'exam-mark';
+      mark.textContent = m[0];
+      container.appendChild(mark);
+      last = m.index + m[0].length;
+      if (m[0].length === 0) pattern.lastIndex++;
+    }
+    if (last < text.length) container.appendChild(document.createTextNode(text.slice(last)));
+  }
+
+  for (const ch of chapters) {
+    ch.hubs.forEach((hub, hi) => {
+      const hkey = `hub:${hi}`;
+      HUB_QUOTES.set(`${ch.id}|${hkey}`, hub.quotes);
+      hub.quotes.forEach((q, qi) => {
+        const meta = {
+          ...q,
+          chapterId: ch.id,
+          chapterTitle: ch.title,
+          chapterShort: ch.short,
+          part: ch.part,
+          hubIndex: hi,
+          hubKey: hkey,
+          hubName: hub.name,
+          tone: toneOf(q.tag),
+          seq: qi + 1,
+          examFlags: examFlagsFor(q.text),
+        };
+        ALL_QUOTES.push(meta);
+        quoteById.set(q.id, meta);
+      });
+    });
+  }
+  const quoteByQid = new Map(ALL_QUOTES.map(q => [q.qid || q.id, q]));
+  const TOTAL_QUOTES = ALL_QUOTES.length;
+  const TOTAL_HUBS = chapters.reduce((n, c) => n + c.hubs.length, 0);
+  const parts = [];
+  for (const ch of chapters) {
+    let p = parts.find(p => p.title === ch.part);
+    if (!p) { p = { title: ch.part, chapters: [] }; parts.push(p); }
+    p.chapters.push(ch);
+  }
+  parts.forEach((p, i) => {
+    p.index = i + 1;
+    const m = p.title.match(/^第([一二三四五六七八九十]+)篇\s*(.*)$/);
+    p.no = m ? `第${m[1]}篇` : p.title;
+    p.name = m ? m[2] : p.title;
+    p.chapters.forEach(c => { c.partNo = p.no; c.partName = p.name; });
+  });
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const pad2 = n => String(n).padStart(2, '0');
+  const STORE_KEY = 'pharm-origin-atlas-v1';
+
+  function loadStored() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (_) { return {}; }
+  }
+  const stored = loadStored();
+  const state = {
+    view: 'graph',
+    chapterId: chapterById.has(stored.lastChapter) ? stored.lastChapter : 'ch08',
+    selected: null,
+    cloze: false,
+    revealed: new Set(),
+    pendingSelect: null,
+    currentChapter: null,
+    edgeList: [],
+    nodeMap: new Map(),
+    graphLaidOut: false,
+    mastered: new Set(Array.isArray(stored.mastered) ? stored.mastered.filter(id => chapterById.has(id)) : []),
+    known: new Set(Array.isArray(stored.known) ? stored.known.filter(id => ALL_QUOTES.some(q => q.id === id)) : []),
+    openParts: new Set(),
+    practiceScope: stored.practiceScope === 'all' || chapterById.has(stored.practiceScope) ? stored.practiceScope : 'all',
+    practiceDeck: [],
+    practicePos: 0,
+    practiceFlipped: false,
+    examFilter: 'all',
+    pageContext: null,
+    toastTimer: null,
+  };
+
+  function saveStored() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        lastChapter: state.chapterId,
+        mastered: [...state.mastered],
+        known: [...state.known],
+        practiceScope: state.practiceScope,
+      }));
+    } catch (_) { /* file:// may disable storage; the UI still works for this session */ }
+  }
+
+  function toneOf(tag) {
+    const t = tag || '';
+    if (/体内过程|药动|吸收|分布|排泄/.test(t)) return 'process';
+    if (/^药理作用|^抗菌作用|^抗真菌作用|^抗病毒作用|^抗肿瘤作用|机制/.test(t)) return 'effect';
+    if (/不良反应|不良|禁忌|注意|过敏|中毒|停药|相互作用|红人|赫氏|变态反应|慎用/.test(t)) return 'caution';
+    if (/临床应用|应用|用途/.test(t)) return 'use';
+    return 'neutral';
+  }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function icon(name, cls = 'icon') {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', cls);
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', `#i-${name}`);
+    svg.appendChild(use);
+    return svg;
+  }
+  function starsEl(ch, cls = 'stars') {
+    const s = el('span', `${cls}${ch.starCount === 0 ? ' is-low' : ''}`, ch.stars);
+    s.setAttribute('aria-label', `考点星级：${ch.stars}`);
+    return s;
+  }
+  function showToast(text) {
+    const toast = $('#toast');
+    toast.textContent = text;
+    toast.classList.add('is-show');
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => toast.classList.remove('is-show'), 2200);
+  }
+  function openModal(id) {
+    $$('.modal-layer').forEach(m => { m.hidden = true; });
+    const modal = document.getElementById(id);
+    if (!modal) return;
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+  }
+  function closeModals() {
+    $$('.modal-layer').forEach(m => { m.hidden = true; });
+    document.body.classList.remove('modal-open');
+    closeRail();
+  }
+  function anyModalOpen() { return $$('.modal-layer').some(m => !m.hidden); }
+  function openRail() { document.body.classList.add('rail-open'); $('#chapterRail').classList.add('is-open'); }
+  function closeRail() { document.body.classList.remove('rail-open'); $('#chapterRail').classList.remove('is-open'); }
+
+  // ---------- Progress / index / rail ----------
+  function updateProgressUI() {
+    const n = state.mastered.size;
+    $('#topMastered').textContent = n;
+    $('#railProgressText').textContent = `${n} / ${chapters.length}`;
+    $('#railProgressBar').style.width = `${(n / chapters.length * 100).toFixed(2)}%`;
+    if ($('#viewIndex').classList.contains('is-active')) renderIndex();
+  }
+
+  function renderTree() {
+    const activeCh = chapterById.get(state.chapterId);
+    if (activeCh) state.openParts.add(activeCh.part);
+    const tree = $('#chapterTree');
+    const scrollTop = tree.scrollTop;
+    tree.innerHTML = '';
+    for (const p of parts) {
+      const wrap = el('div', 'tree-part' + (state.openParts.has(p.title) ? ' is-open' : ''));
+      const head = el('button', 'tree-part-head');
+      head.type = 'button';
+      head.setAttribute('aria-expanded', state.openParts.has(p.title) ? 'true' : 'false');
+      const no = el('span', 'part-no', p.no);
+      const name = el('span', 'part-name', p.name);
+      const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chev.setAttribute('class', 'part-chevron'); chev.setAttribute('viewBox', '0 0 24 24'); chev.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', 'm6 9 6 6 6-6'); chev.appendChild(path);
+      head.append(no, name, chev);
+      head.addEventListener('click', () => {
+        if (state.openParts.has(p.title)) state.openParts.delete(p.title); else state.openParts.add(p.title);
+        renderTree();
+      });
+      const list = el('div', 'tree-chapters');
+      for (const ch of p.chapters) {
+        const b = el('button', 'tree-chapter' + (state.view === 'graph' && ch.id === state.chapterId ? ' is-active' : ''));
+        b.type = 'button'; b.dataset.chapter = ch.id;
+        b.append(el('span', 'tree-ch-num', pad2(ch.num)), el('span', 'tree-ch-title', ch.short), el('span', 'tree-ch-mark', ch.stars));
+        if (state.mastered.has(ch.id)) b.append(icon('check', 'tree-ch-earned'));
+        b.addEventListener('click', () => { closeRail(); go('graph', { chapterId: ch.id }); });
+        list.appendChild(b);
+      }
+      wrap.append(head, list); tree.appendChild(wrap);
+    }
+    tree.scrollTop = scrollTop;
+  }
+
+  function renderIndex() {
+    const holder = $('#indexParts');
+    if (!holder) return;
+    holder.innerHTML = '';
+    for (const p of parts) {
+      const wrap = el('section', 'index-part');
+      const head = el('div', 'index-part-head');
+      head.append(el('span', 'index-part-no', p.no), el('h2', '', p.name));
+      const count = p.chapters.length;
+      const masteredInPart = p.chapters.filter(c => state.mastered.has(c.id)).length;
+      head.append(el('span', 'index-part-count', `${count}章 · 已掌握 ${masteredInPart}`));
+      const grid = el('div', 'index-grid');
+      for (const ch of p.chapters) {
+        const b = el('button', 'index-card' + (state.mastered.has(ch.id) ? ' is-mastered' : '') + (state.chapterId === ch.id ? ' is-active' : ''));
+        b.type = 'button'; b.dataset.indexChapter = ch.id;
+        const top = el('span', 'index-card-top');
+        top.append(el('span', 'index-card-num', `第${pad2(ch.num)}章`), starsEl(ch));
+        const title = el('h3', 'index-card-title', ch.short);
+        const meta = el('span', 'index-card-meta');
+        meta.append(el('b', '', String(ch.hubs.length)), document.createTextNode(' 个节点 · '), el('b', '', String(ch.quoteCount)), document.createTextNode(' 条原文'));
+        b.append(top, title, meta);
+        b.addEventListener('click', () => go('graph', { chapterId: ch.id }));
+        grid.appendChild(b);
+      }
+      wrap.append(head, grid); holder.appendChild(wrap);
+    }
+    $('#indexChapterCount').textContent = chapters.length;
+    $('#indexHubCount').textContent = TOTAL_HUBS;
+    $('#indexQuoteCount').textContent = TOTAL_QUOTES;
+    $('#indexMasteredCount').textContent = state.mastered.size;
+  }
+
+  // ---------- Exam signals view ----------
+  function renderExam() {
+    const flagged = ALL_QUOTES.filter(q => q.examFlags.length);
+    $('#examCount').textContent = flagged.length;
+    const filters = $('#examFilters'); filters.innerHTML = '';
+    const counts = { all: flagged.length };
+    EXAM_KEYS.forEach(k => { counts[k] = flagged.filter(q => q.examFlags.includes(k)).length; });
+    const filterDefs = [{ key: 'all', label: '全部命题眼' }, ...EXAM_KEYS.map(k => ({ key: k, label: k }))];
+    filterDefs.forEach(def => {
+      if (def.key !== 'all' && !counts[def.key]) return;
+      const b = el('button', 'exam-filter' + (state.examFilter === def.key ? ' is-active' : ''));
+      b.type = 'button'; b.dataset.examFilter = def.key;
+      b.append(document.createTextNode(def.label + ' '), el('b', '', String(counts[def.key])));
+      b.addEventListener('click', () => { state.examFilter = def.key; renderExam(); });
+      filters.appendChild(b);
+    });
+    if (state.examFilter !== 'all' && !counts[state.examFilter]) state.examFilter = 'all';
+    const list = state.examFilter === 'all' ? flagged : flagged.filter(q => q.examFlags.includes(state.examFilter));
+    const holder = $('#examList'); holder.innerHTML = '';
+    for (const q of list) {
+      const ch = chapterById.get(q.chapterId);
+      const card = el('article', 'exam-card');
+      const head = el('div', 'exam-card-head');
+      head.append(el('span', 'exam-card-chapter', `第${pad2(ch.num)}章 ${ch.short}`), el('span', 'exam-card-sep', '/'), el('span', 'exam-card-hub', q.hubName));
+      const flags = el('span', 'exam-card-flags');
+      q.examFlags.forEach(flag => flags.append(el('span', '', flag)));
+      head.append(flags);
+      const txt = el('p', 'exam-card-text'); appendExamMarked(txt, q.text);
+      const foot = el('div', 'exam-card-foot');
+      const locate = el('button', 'exam-locate', '在图谱中定位 →'); locate.type = 'button';
+      locate.addEventListener('click', () => go('graph', { chapterId: q.chapterId, selection: `leaf:${q.id}` }));
+      const page = el('button', 'page-link'); page.type = 'button'; page.append(icon('page'), document.createTextNode(`教材 p.${q.book_page} · 看原页`));
+      page.addEventListener('click', () => openPageModal(q.pdf_page, q.id));
+      foot.append(locate, page);
+      card.append(head, txt, foot);
+      holder.appendChild(card);
+    }
+    if (!list.length) holder.append(el('p', 'exam-empty', '这个筛选下暂无条目。'));
+  }
+
+  // ---------- Graph ----------
+  function updateChapterHead(ch) {
+    $('#chapterPart').textContent = ch.part;
+    $('#chapterNo').textContent = `第${pad2(ch.num)}章`;
+    $('#chapterTitle').textContent = ch.short;
+    const st = $('#chapterStars'); st.textContent = ch.stars; st.className = 'stars' + (ch.starCount === 0 ? ' is-low' : ''); st.setAttribute('aria-label', `考点星级：${ch.stars}`);
+    $('#chapterSub').textContent = `教材 p.${ch.bookStart}–${ch.bookEnd} · ${ch.hubs.length} 个节点 · ${ch.quoteCount} 条原文摘录`;
+    const btn = $('#masteredBtn');
+    const yes = state.mastered.has(ch.id);
+    btn.setAttribute('aria-pressed', yes ? 'true' : 'false');
+    btn.querySelector('span').textContent = yes ? '已掌握本章' : '标记本章已掌握';
+    const prev = chapters[ch.num - 2], next = chapters[ch.num];
+    const pBtn = $('#prevChapter'), nBtn = $('#nextChapter');
+    pBtn.disabled = !prev; nBtn.disabled = !next;
+    pBtn.querySelector('b').textContent = prev ? prev.short : '';
+    nBtn.querySelector('b').textContent = next ? next.short : '';
+  }
+
+  function renderHubTabs(ch) {
+    const holder = $('#hubTabs');
+    holder.innerHTML = '';
+    holder.append(el('span', 'hub-tab-label', '本章节点'));
+    ch.hubs.forEach((hub, hi) => {
+      const b = el('button', 'hub-chip'); b.type = 'button'; b.dataset.hub = `hub:${hi}`;
+      b.append(el('span', 'hub-chip-idx', pad2(hi + 1)), el('span', 'hub-chip-name', hub.name), el('span', 'hub-chip-count', `${hub.quotes.length}条`));
+      b.addEventListener('click', () => selectNode(`hub:${hi}`));
+      holder.appendChild(b);
+    });
+  }
+
+  function nodeButton(cls, key) {
+    const b = el('button', `ph-node ${cls}`); b.type = 'button'; b.dataset.nodeKey = key; b.dataset.node = key;
+    return b;
+  }
+
+  function flaggedQuotesForChapter(ch) {
+    return ALL_QUOTES.filter(q => q.chapterId === ch.id && q.examFlags.length);
+  }
+
+  function renderChapterExamStrip(ch) {
+    const strip = $('#chapterExamStrip'), chips = $('#chapterExamChips'), summary = $('#chapterExamSummary');
+    const flagged = flaggedQuotesForChapter(ch);
+    chips.innerHTML = '';
+    if (!flagged.length) { strip.hidden = true; return; }
+    strip.hidden = false;
+    const keys = EXAM_KEYS.filter(k => flagged.some(q => q.examFlags.includes(k)));
+    summary.textContent = `本章 ${ch.quoteCount} 条原文中，${flagged.length} 条含命题眼提示词 · 点击跳到对应原文`;
+    for (const key of keys) {
+      const count = flagged.filter(q => q.examFlags.includes(key)).length;
+      const b = el('button', 'exam-chip'); b.type = 'button'; b.dataset.examKey = key;
+      b.append(el('span', '', key), el('b', '', String(count)));
+      b.title = `点击循环定位含“${key}”的原文`;
+      b.addEventListener('click', () => cycleExamQuote(key));
+      chips.appendChild(b);
+    }
+    const all = el('button', 'exam-chip exam-chip-all', '全部命题眼 →'); all.type = 'button';
+    all.addEventListener('click', () => go('exam'));
+    chips.appendChild(all);
+  }
+
+  function cycleExamQuote(key) {
+    const ch = state.currentChapter; if (!ch) return;
+    const list = flaggedQuotesForChapter(ch).filter(q => q.examFlags.includes(key));
+    if (!list.length) return;
+    let next = 0;
+    if (state.selected && state.selected.startsWith('leaf:')) {
+      const cur = state.selected.slice(5);
+      const at = list.findIndex(q => q.id === cur);
+      if (at >= 0) next = (at + 1) % list.length;
+    }
+    const target = list[next];
+    selectNode(`leaf:${target.id}`);
+    const info = state.nodeMap.get(`leaf:${target.id}`);
+    if (info && info.el) info.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function renderGraph() {
+    const ch = chapterById.get(state.chapterId);
+    state.currentChapter = ch;
+    state.nodeMap = new Map();
+    state.edgeList = [];
+    updateChapterHead(ch);
+    renderHubTabs(ch);
+    renderChapterExamStrip(ch);
+    const nodesLayer = $('#nodesLayer'), edgesLayer = $('#edgesLayer'), world = $('#graphWorld'), mob = $('#mobileMap');
+    nodesLayer.innerHTML = ''; edgesLayer.innerHTML = ''; mob.innerHTML = '';
+    world.style.transform = 'none';
+    world.style.height = '0px';
+    $('#graphWorldWrap').style.height = '0px';
+    world.className = 'graph-world' + (state.cloze ? ' is-cloze' : '');
+    mob.className = 'mobile-map' + (state.cloze ? ' is-cloze' : '');
+
+    const center = nodeButton('ph-center', 'center');
+    center.append(el('span', 'center-kicker', '本章'), el('span', 'center-title', ch.short));
+    nodesLayer.appendChild(center);
+    state.nodeMap.set('center', { type: 'center', el: center });
+
+    ch.hubs.forEach((hub, hi) => {
+      const hkey = `hub:${hi}`;
+      const hubTone = toneOf(hub.quotes[0] ? hub.quotes[0].tag : '');
+      const hubEl = nodeButton(`ph-hub tone-${hubTone}`, hkey);
+      hubEl.append(el('span', 'hub-idx', pad2(hi + 1)), el('span', 'hub-name', hub.name));
+      nodesLayer.appendChild(hubEl);
+      state.nodeMap.set(hkey, { type: 'hub', hi, el: hubEl });
+      hub.quotes.forEach(q => {
+        const qmeta = quoteById.get(q.id);
+        const tone = qmeta ? qmeta.tone : toneOf(q.tag);
+        const key = `leaf:${q.id}`;
+        const leaf = nodeButton(`ph-leaf tone-${tone}`, key);
+        leaf.dataset.leafId = q.id; leaf.dataset.hubKey = hkey;
+        leaf.title = q.text;
+        if (qmeta && qmeta.examFlags.length) leaf.classList.add('has-exam');
+        const head = el('span', 'leaf-head');
+        if (q.tag) head.append(el('span', 'leaf-tag', q.tag));
+        if (qmeta && qmeta.examFlags.length) {
+          const fl = el('span', 'leaf-flags');
+          qmeta.examFlags.forEach(flag => fl.append(el('span', 'leaf-flag', flag)));
+          head.append(fl);
+        }
+        if (head.childNodes.length) leaf.append(head);
+        const tx = el('span', 'leaf-text'); appendExamMarked(tx, q.text); leaf.append(tx);
+        nodesLayer.appendChild(leaf);
+        state.nodeMap.set(key, { type: 'leaf', qid: q.id, key, tone, el: leaf, hubKey: hkey });
+      });
+    });
+    $('#graphFootnote').textContent = `本章 ${ch.quoteCount} 条原文全部呈现在图中，每条的教材书页均可回看；高亮词为原文中的命题眼。`;
+
+    // mobile map (the same original excerpts rendered as a vertical network)
+    ch.hubs.forEach((hub, hi) => {
+      const art = el('article', 'm-hub');
+      const hd = el('header', 'm-hub-head');
+      hd.append(el('span', 'm-hub-idx', pad2(hi + 1)), el('h3', '', hub.name), el('span', 'm-hub-count', `${hub.quotes.length} 条原文`));
+      const list = el('div', 'm-quotes');
+      hub.quotes.forEach(q => {
+        const meta = quoteById.get(q.id);
+        const tone = meta ? meta.tone : toneOf(q.tag);
+        const b = el('button', `m-quote tone-${tone}`); b.type = 'button'; b.dataset.leafId = q.id; b.dataset.hubKey = `hub:${hi}`;
+        const mh = el('span', 'm-quote-meta');
+        if (q.tag) mh.append(el('span', 'm-quote-tag', q.tag));
+        if (meta && meta.examFlags.length) {
+          meta.examFlags.forEach(flag => mh.append(el('span', 'm-quote-flag', flag)));
+        }
+        mh.append(el('span', 'm-quote-page', `p.${q.book_page}`));
+        const mtext = el('span', 'm-quote-text'); appendExamMarked(mtext, q.text);
+        b.append(mh, mtext);
+        b.addEventListener('click', () => selectNode(`leaf:${q.id}`));
+        list.appendChild(b);
+      });
+      art.append(hd, list); mob.appendChild(art);
+    });
+
+    // first restore any pending selection after the DOM exists
+    state.graphLaidOut = false;
+    layoutGraph();
+    updateClozeUI();
+
+    if (state.pendingSelect) {
+      const wanted = state.pendingSelect;
+      state.pendingSelect = null;
+      selectNode(wanted, true);
+    } else {
+      clearSelection(true);
+    }
+  }
+
+  function curvePath(x1, y1, x2, y2, vertical) {
+    if (vertical) {
+      const my = y1 + (y2 - y1) * 0.52;
+      return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${my.toFixed(1)}, ${x2.toFixed(1)} ${my.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+    }
+    const mx = x1 + (x2 - x1) * 0.48;
+    return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${mx.toFixed(1)} ${y1.toFixed(1)}, ${mx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+  }
+
+  function addEdge(from, to, tone, vertical, hubKey) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const p = document.createElementNS(svgNS, 'path');
+    p.setAttribute('class', 'ph-edge');
+    p.setAttribute('data-from', from); p.setAttribute('data-to', to);
+    if (hubKey) p.setAttribute('data-hub', hubKey);
+    const colors = { effect: '#b47a1b', use: '#3f6ea4', caution: '#bb5845', process: '#2b817b', neutral: '#819086' };
+    p.setAttribute('stroke', colors[tone] || colors.neutral);
+    p.setAttribute('stroke-opacity', tone === 'hub' ? '.36' : '.48');
+    p.setAttribute('stroke-width', '1.55');
+    state.edgeList.push({ el: p, from, to, hubKey });
+    return p;
+  }
+
+  function positionNode(key, x, y) {
+    const info = state.nodeMap.get(key); if (!info) return null;
+    const node = info.el;
+    node.style.left = `${Math.round(x)}px`; node.style.top = `${Math.round(y)}px`;
+    return { x: x + node.offsetWidth / 2, y: y + node.offsetHeight / 2, w: node.offsetWidth, h: node.offsetHeight, left: x, top: y, right: x + node.offsetWidth, bottom: y + node.offsetHeight };
+  }
+
+  function layoutGraph() {
+    const ch = state.currentChapter; if (!ch) return;
+    const wrap = $('#graphWorldWrap'), world = $('#graphWorld'), edges = $('#edgesLayer');
+    if (!wrap || getComputedStyle(wrap).display === 'none') { state.graphLaidOut = false; return; }
+    const nodesLayer = $('#nodesLayer');
+    const centerInfo = state.nodeMap.get('center');
+    if (!centerInfo) return;
+    const W = 1200;
+    const gapY = 8;
+    const centerW = 228, centerH = centerInfo.el.offsetHeight;
+    const hubInfo = ch.hubs.map((hub, hi) => {
+      const key = `hub:${hi}`;
+      const elHub = state.nodeMap.get(key).el;
+      const leaves = hub.quotes.map(q => {
+        const lk = `leaf:${q.id}`, info = state.nodeMap.get(lk);
+        if (!info || !info.el) return null;
+        return { key: lk, q, el: info.el, h: info.el.offsetHeight, hubKey: key };
+      }).filter(Boolean);
+      return { hi, key, hub, el: elHub, hubH: elHub.offsetHeight, leaves, leavesH: leaves.reduce((s, x) => s + x.h, 0) + gapY * Math.max(0, leaves.length - 1) };
+    });
+
+    edges.innerHTML = '';
+    edges.setAttribute('viewBox', `0 0 ${W} 800`); // height reset below
+    state.edgeList = [];
+    const paths = [];
+    let H = 800;
+
+    if (hubInfo.length === 1) {
+      // One-node chapters: a calm vertical spine.
+      const single = hubInfo[0];
+      const cX = W / 2, cY = 26;
+      const centerPos = positionNode('center', cX - centerW / 2, cY);
+      const hubY = cY + centerH + 48;
+      const hubX = cX - 83;
+      const hubPos = positionNode(single.key, hubX, hubY);
+      const rowGap = 10, colGap = 28;
+      const colW = 260, cols = single.leaves.length > 1 ? 2 : 1;
+      const gridW = cols * colW + (cols - 1) * colGap;
+      const startX = cX - gridW / 2;
+      const rows = [];
+      single.leaves.forEach((leaf, i) => {
+        const r = Math.floor(i / cols), c = i % cols;
+        if (!rows[r]) rows[r] = { left: startX + c * (colW + colGap), top: 0, h: 0 };
+        rows[r].h = Math.max(rows[r].h, leaf.h);
+      });
+      let rowTop = hubY + single.hubH + 38;
+      for (const r of rows) { r.top = rowTop; rowTop += r.h + rowGap; }
+      single.leaves.forEach((leaf, i) => {
+        const r = Math.floor(i / cols), c = i % cols;
+        const lx = startX + c * (colW + colGap);
+        const ly = rows[r].top + (rows[r].h - leaf.h) / 2;
+        const lp = positionNode(leaf.key, lx, ly);
+        paths.push({ el: addEdge(single.key, leaf.key, toneOf(leaf.q.tag), true, single.key), d: curvePath(hubPos.x, hubPos.bottom, lp.x, lp.top, true) });
+      });
+      paths.unshift({ el: addEdge('center', single.key, 'hub', true, single.key), d: curvePath(centerPos.x, centerPos.bottom, hubPos.x, hubPos.top, true) });
+      H = Math.ceil(rowTop + 26);
+      nodesLayer.style.height = `${H}px`;
+    } else {
+      // Multi-node chapters: two balanced wings around the chapter.
+      const branchGap = 28;
+      // With every excerpt shown, choose the most even two-wing partition
+      // (at most 7 hubs per chapter, so an exact 2^n search is tiny).
+      const n = hubInfo.length;
+      const sideH0 = arr => arr.reduce((s, m) => s + Math.max(m.hubH, m.leavesH), 0) + branchGap * Math.max(0, arr.length - 1);
+      let best = null;
+      for (let mask = 1; mask < (1 << n) - 1; mask++) {
+        const L = [], R = [];
+        for (let i = 0; i < n; i++) ((mask & (1 << i)) ? L : R).push(hubInfo[i]);
+        const lh = sideH0(L), rh = sideH0(R), mx = Math.max(lh, rh);
+        const score = mx * 10000 + Math.abs(lh - rh);
+        if (!best || score < best.score) best = { score, L, R };
+      }
+      const left = best.L, right = best.R;
+      left.sort((a, b) => a.hi - b.hi); right.sort((a, b) => a.hi - b.hi);
+      const sideH = sideH0;
+      const maxSide = Math.max(sideH(left), sideH(right));
+      H = Math.max(720, Math.ceil(maxSide + 86));
+      const centerY = H / 2;
+      const cX = W / 2;
+      const centerPos = positionNode('center', cX - centerW / 2, centerY - centerH / 2);
+      const leafXLeft = 10, hubXLeft = 288;
+      const hubXRight = 746, leafXRight = 930;
+      function placeSide(arr, side) {
+        const total = sideH(arr);
+        let y = (H - total) / 2;
+        for (const m of arr) {
+          const blockH = Math.max(m.hubH, m.leavesH);
+          const hubX = side === 'left' ? hubXLeft : hubXRight;
+          const leafX = side === 'left' ? leafXLeft : leafXRight;
+          const hubY = y + (blockH - m.hubH) / 2;
+          const hp = positionNode(m.key, hubX, hubY);
+          let ly = y + (blockH - m.leavesH) / 2;
+          for (const leaf of m.leaves) {
+            const lp = positionNode(leaf.key, leafX, ly);
+            const tone = toneOf(leaf.q.tag);
+            const c1 = side === 'left' ? hp.left : hp.right;
+            const c2 = side === 'left' ? lp.right : lp.left;
+            const d = side === 'left' ? curvePath(c1, hp.y, c2, lp.y, false) : curvePath(c1, hp.y, c2, lp.y, false);
+            paths.push({ el: addEdge(m.key, leaf.key, tone, false, m.key), d });
+            ly += leaf.h + gapY;
+          }
+          const cd = side === 'left' ? curvePath(centerPos.x, centerPos.y, hp.right, hp.y, false) : curvePath(centerPos.x, centerPos.y, hp.left, hp.y, false);
+          paths.unshift({ el: addEdge('center', m.key, 'hub', false, m.key), d: cd });
+          y += blockH + branchGap;
+        }
+      }
+      placeSide(left, 'left'); placeSide(right, 'right');
+    }
+    edges.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    for (const p of paths) { p.el.setAttribute('d', p.d); edges.appendChild(p.el); }
+    world.style.height = `${H}px`;
+    const wrapW = wrap.clientWidth;
+    const scale = Math.min(1.04, wrapW / W);
+    world.style.transform = `scale(${scale})`;
+    wrap.style.height = `${Math.ceil(H * scale)}px`;
+    state.graphLaidOut = true;
+    applySelectionClasses();
+  }
+
+  function clearSelection(skipLayout) {
+    state.selected = null; state.revealed.clear();
+    if (!skipLayout) applySelectionClasses();
+    else applySelectionClasses();
+    updateClozeUI();
+    showExcerptEmpty();
+    $$('.hub-chip.is-active').forEach(n => n.classList.remove('is-active'));
+  }
+
+  function applySelectionClasses() {
+    const world = $('#graphWorld');
+    const nodes = state.nodeMap;
+    $$('.ph-node', world).forEach(n => n.classList.remove('is-active', 'is-path', 'is-selected'));
+    for (const p of state.edgeList) p.el.classList.remove('is-active');
+    const tabs = $$('#hubTabs .hub-chip'); tabs.forEach(t => t.classList.remove('is-active'));
+    $$('#chapterExamChips .exam-chip').forEach(t => t.classList.remove('is-active'));
+    $$('.m-quote').forEach(n => n.classList.remove('is-selected'));
+    world.classList.remove('ph-world-has-focus');
+    const key = state.selected;
+    if (!key || !nodes.has(key) || nodes.get(key).type === 'center') {
+      // still sync revealed classes / cloze state
+      for (const [k, info] of nodes) {
+        if (info.type === 'leaf' && info.el) info.el.classList.toggle('is-revealed', state.cloze && state.revealed.has(info.qid));
+      }
+      $$('.m-quote').forEach(n => n.classList.toggle('is-revealed', state.cloze && state.revealed.has(n.dataset.leafId)));
+      return;
+    }
+    const info = nodes.get(key);
+    const active = new Set(['center', key]);
+    let hubKey;
+    if (info.type === 'leaf') { hubKey = info.hubKey; active.add(hubKey); state.revealed.add(info.qid); }
+    else if (info.type === 'hub') { hubKey = key; const ch = state.currentChapter; ch.hubs[info.hi].quotes.forEach(q => active.add(`leaf:${q.id}`)); }
+    for (const k of active) { const i = nodes.get(k); if (i && i.el) i.el.classList.add('is-active'); }
+    world.classList.add('ph-world-has-focus');
+    for (const p of state.edgeList) {
+      const both = active.has(p.from) && active.has(p.to);
+      if (!both) continue;
+      let on = false;
+      if (info.type === 'hub') on = p.from === 'center' || p.to === 'center' || p.hubKey === hubKey;
+      else if (info.type === 'leaf') on = p.from === 'center' || p.to === 'center' || p.from === key || p.to === key;
+      if (on) p.el.classList.add('is-active');
+    }
+    const hiMatch = hubKey && hubKey.match(/^hub:(\d+)$/);
+    if (hiMatch) { const t = tabs[Number(hiMatch[1])]; if (t) t.classList.add('is-active'); }
+    if (info.type === 'leaf') {
+      const qm = quoteById.get(info.qid);
+      if (qm) qm.examFlags.forEach(flag => { const t = $(`#chapterExamChips .exam-chip[data-exam-key="${flag}"]`); if (t) t.classList.add('is-active'); });
+    }
+    for (const [k, i] of nodes) {
+      if (i.type === 'leaf' && i.el) i.el.classList.toggle('is-selected', k === key);
+    }
+    if (info.type === 'leaf') {
+      $$('.m-quote').forEach(n => n.classList.toggle('is-selected', n.dataset.leafId === info.qid));
+    } else {
+      $$('.m-quote').forEach(n => n.classList.remove('is-selected'));
+    }
+    // reveal state for cloze
+    for (const [k, i] of nodes) {
+      if (i.type === 'leaf' && i.el) i.el.classList.toggle('is-revealed', state.cloze && state.revealed.has(i.qid));
+    }
+    $$('.m-quote').forEach(n => n.classList.toggle('is-revealed', state.cloze && state.revealed.has(n.dataset.leafId)));
+  }
+
+  function cssEscape(s) { return String(s).replace(/["\\]/g, '\\$&'); }
+
+  function selectNode(key, fromRender) {
+    if (!state.nodeMap.has(key)) return;
+    const info = state.nodeMap.get(key);
+    if (info.type === 'center') { clearSelection(); return; }
+    state.selected = key;
+    if (info.type === 'leaf') state.revealed.add(info.qid);
+    applySelectionClasses();
+    updateClozeUI();
+    showExcerpt(key);
+  }
+
+  function updateClozeUI() {
+    const on = state.cloze;
+    const btn = $('#clozeToggle');
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.querySelector('use').setAttribute('href', on ? '#i-eye' : '#i-eye-off');
+    btn.querySelector('span').textContent = on ? '恢复显示' : '遮住原文';
+    const world = $('#graphWorld'), mob = $('#mobileMap');
+    if (world) world.classList.toggle('is-cloze', on);
+    if (mob) mob.classList.toggle('is-cloze', on);
+    const total = state.currentChapter ? state.currentChapter.quoteCount : 0;
+    $('#clozeStat').textContent = on ? `已揭示 ${Math.min(state.revealed.size, total)} / ${total}` : '';
+    // when switching off, hide all blurs/revealed states visually
+    if (!on) {
+      $$('.ph-leaf.is-revealed,.m-quote.is-revealed').forEach(n => n.classList.remove('is-revealed'));
+    } else if (state.selected) {
+      for (const n of $$('.ph-leaf,.m-quote').values()) {
+        const id = n.dataset.leafId; if (id && state.revealed.has(id)) n.classList.add('is-revealed');
+      }
+      const info = state.nodeMap.get(state.selected);
+      if (info && info.type === 'leaf' && info.el) info.el.classList.add('is-revealed');
+    }
+  }
+
+  function showExcerptEmpty() {
+    $('#excerptEmpty').hidden = false;
+    $('#excerptDetail').hidden = true;
+    $('#excerptDetail').innerHTML = '';
+  }
+
+  function showExcerpt(key) {
+    const info = state.nodeMap.get(key); if (!info) { showExcerptEmpty(); return; }
+    const ch = state.currentChapter;
+    $('#excerptEmpty').hidden = true;
+    const box = $('#excerptDetail'); box.hidden = false; box.innerHTML = '';
+    if (info.type === 'leaf') {
+      const q = quoteById.get(info.qid);
+      const meta = el('div', 'excerpt-meta');
+      if (q.tag) meta.append(el('span', `tone-chip tone-${q.tone}`, q.tag));
+      meta.append(el('span', 'excerpt-path', `${ch.title} · ${q.hubName}`));
+      const quote = el('blockquote', 'excerpt-quote'); appendExamMarked(quote, q.text);
+      const source = el('div', 'excerpt-source');
+      const from = el('span', 'from'); from.append(icon('book'), document.createTextNode('教材原文 · 书页 '), el('b', '', `p.${q.book_page}`));
+      const pageBtn = el('button', 'page-link'); pageBtn.type = 'button'; pageBtn.dataset.page = q.pdf_page; pageBtn.dataset.quote = q.id; pageBtn.append(icon('page'), document.createTextNode('查看原书页'));
+      source.append(from, pageBtn);
+      box.append(meta, quote, source);
+    } else {
+      const hub = ch.hubs[info.hi];
+      const head = el('div', 'excerpt-hub-head');
+      head.append(el('h3', '', hub.name), el('span', '', `本章节点的 ${hub.quotes.length} 条教材原文 · 点选可单条放大`));
+      const list = el('div', 'excerpt-list');
+      hub.quotes.forEach(q => {
+        const meta = quoteById.get(q.id); const tone = meta ? meta.tone : toneOf(q.tag);
+        const item = el('button', `excerpt-item tone-${tone}`); item.type = 'button'; item.dataset.leafId = q.id;
+        const mh = el('span', 'ei-meta'); if (q.tag) mh.append(el('span', 'ei-tag', q.tag)); mh.append(el('span', '', `p.${q.book_page}`));
+        const eiText = el('span', 'ei-text'); appendExamMarked(eiText, q.text);
+        item.append(mh, eiText);
+        item.addEventListener('click', () => selectNode(`leaf:${q.id}`));
+        list.appendChild(item);
+      });
+      box.append(head, list);
+    }
+  }
+
+  // ---------- Practice ----------
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  function rebuildDeck() {
+    const pool = state.practiceScope === 'all' ? ALL_QUOTES : ALL_QUOTES.filter(q => q.chapterId === state.practiceScope);
+    state.practiceDeck = shuffle(pool.map(q => q.id));
+    state.practicePos = 0; state.practiceFlipped = false;
+  }
+  function renderPracticeScope() {
+    const box = $('#practiceScope'); box.innerHTML = '';
+    box.append(el('span', 'scope-label', '抽背范围'));
+    const all = el('button', 'scope-btn' + (state.practiceScope === 'all' ? ' is-active' : ''), `全部章节 · ${TOTAL_QUOTES}条`); all.type = 'button'; all.dataset.scope = 'all';
+    box.append(all);
+    const ch = chapterById.get(state.chapterId);
+    const cur = el('button', 'scope-btn' + (state.practiceScope === ch.id ? ' is-active' : ''), `当前章 · ${ch.short} · ${ch.quoteCount}条`); cur.type = 'button'; cur.dataset.scope = ch.id;
+    box.append(cur);
+    box.querySelectorAll('.scope-btn').forEach(b => b.addEventListener('click', () => {
+      state.practiceScope = b.dataset.scope; state.practiceDeck = []; rebuildDeck(); saveStored(); renderPractice();
+    }));
+  }
+  function renderPractice() {
+    const chForScope = chapterById.get(state.chapterId);
+    if (state.practiceScope !== 'all' && !chapterById.has(state.practiceScope)) state.practiceScope = 'all';
+    const expectedScope = state.practiceScope;
+    if (!state.practiceDeck || !state.practiceDeck.length || state.practiceDeck.some(id => { const q = quoteById.get(id); return !q || (expectedScope !== 'all' && q.chapterId !== expectedScope); }) || state.practiceDeckScope !== expectedScope) {
+      state.practiceDeckScope = expectedScope; rebuildDeck();
+    }
+    renderPracticeScope();
+    renderPracticeCard();
+  }
+  function renderPracticeCard() {
+    const deck = state.practiceDeck; if (!deck.length) return;
+    state.practicePos = Math.max(0, Math.min(state.practicePos, deck.length - 1));
+    const q = quoteById.get(deck[state.practicePos]);
+    const front = $('#flashFront'), back = $('#flashBack');
+    front.hidden = state.practiceFlipped; back.hidden = !state.practiceFlipped;
+    $('#practiceCounter').textContent = `${pad2(state.practicePos + 1)} / ${deck.length}`;
+    $('#practiceKnownText').textContent = `已记住 ${state.known.size} 条`;
+    $('#flipCardBtn').querySelector('span').textContent = state.practiceFlipped ? '翻回线索' : '显示原文';
+    $('#knownCardBtn').disabled = !state.practiceFlipped;
+    // front
+    front.innerHTML = '';
+    const ftop = el('div', 'flash-top');
+    ftop.append(el('span', 'flash-chapter', `第${pad2(q.chapterNum || chapterById.get(q.chapterId).num)}章 ${q.chapterShort}`), starsEl(chapterById.get(q.chapterId)));
+    const fc = el('div', 'flash-center');
+    fc.append(el('p', 'flash-label', '请回忆教材原文'), el('h2', 'flash-hub', q.hubName), el('span', 'flash-tagline', q.tag || '原文摘录'));
+    const fb = el('div', 'flash-bottom'); fb.append(icon('flip'), document.createTextNode('点击卡片，或按空格翻转'));
+    front.append(ftop, fc, fb);
+    // back
+    back.className = `flash-face flash-back tone-${q.tone}`;
+    back.innerHTML = '';
+    const btop = el('div', 'flash-top');
+    btop.append(el('span', 'flash-chapter', `第${pad2(chapterById.get(q.chapterId).num)}章 ${q.chapterShort} · ${q.hubName}`));
+    if (q.tag) btop.append(el('span', 'flash-tag tone-' + q.tone, q.tag));
+    const ans = el('div', 'flash-answer');
+    const flashQuote = el('blockquote'); appendExamMarked(flashQuote, q.text);
+    ans.append(el('span', 'flash-hub-small', '教材原文'), flashQuote);
+    const bfoot = el('div', 'flash-back-foot');
+    const from = el('span', '', `《药理学》第5版 · 教材 p.${q.book_page}`);
+    const pb = el('button', 'page-link'); pb.type = 'button'; pb.dataset.page = q.pdf_page; pb.dataset.quote = q.id; pb.append(icon('page'), document.createTextNode('查看原书页'));
+    pb.addEventListener('click', ev => { ev.stopPropagation(); openPageModal(Number(pb.dataset.page), pb.dataset.quote || ''); });
+    bfoot.append(from, pb);
+    back.append(btop, ans, bfoot);
+  }
+  function togglePracticeFlip() {
+    if (anyModalOpen()) return;
+    state.practiceFlipped = !state.practiceFlipped;
+    renderPracticeCard();
+  }
+  function movePractice(delta) {
+    if (anyModalOpen() || !state.practiceDeck.length) return;
+    state.practicePos = (state.practicePos + delta + state.practiceDeck.length) % state.practiceDeck.length;
+    state.practiceFlipped = false;
+    renderPracticeCard();
+  }
+  function markPracticeKnown() {
+    if (anyModalOpen() || !state.practiceFlipped) return;
+    const id = state.practiceDeck[state.practicePos];
+    state.known.add(id); saveStored();
+    showToast('已记住这一条原文');
+    movePractice(1);
+  }
+  function startPractice(scope) {
+    if (scope) state.practiceScope = scope;
+    if (state.practiceScope !== 'all' && !chapterById.has(state.practiceScope)) state.practiceScope = 'all';
+    state.practiceDeck = []; state.practiceDeckScope = null; state.practicePos = 0; state.practiceFlipped = false;
+    saveStored();
+    go('practice');
+  }
+
+  // ---------- Search ----------
+  function normalizeForSearch(s) { return (s || '').toLowerCase().replace(/\s+/g, ''); }
+  function buildSearchIndex() {
+    // cheap scoring over 49 chapters, 155 hubs and 426 quotes
+  }
+  function searchAll(raw) {
+    const phrase = normalizeForSearch(raw);
+    const terms = raw.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!phrase) return [];
+    const out = [];
+    for (const ch of chapters) {
+      const cn = normalizeForSearch(ch.title + ' ' + ch.short + ' ' + ch.part);
+      if (cn.includes(phrase)) out.push({ kind: 'chapter', score: 100, ch });
+    }
+    for (const ch of chapters) {
+      ch.hubs.forEach((hub, hi) => {
+        const hn = normalizeForSearch(hub.name);
+        const hay = normalizeForSearch(ch.title + ' ' + hub.name);
+        let score = 0;
+        if (hn === phrase) score = 150; else if (hn.includes(phrase)) score = 125;
+        else if (terms.every(t => hay.includes(normalizeForSearch(t)))) score = 70;
+        if (score) out.push({ kind: 'hub', score, ch, hub, hi });
+      });
+    }
+    for (const q of ALL_QUOTES) {
+      const textN = normalizeForSearch(q.text), tagN = normalizeForSearch(q.tag), hubN = normalizeForSearch(q.hubName);
+      const chN = normalizeForSearch(q.chapterTitle + ' ' + q.chapterShort);
+      const all = `${hubN}${tagN}${textN}${chN}`;
+      let score = 0;
+      if (textN.includes(phrase)) score = 95;
+      else if (hubN.includes(phrase) && tagN.includes(phrase)) score = 92;
+      else if (tagN.includes(phrase)) score = 55;
+      else if (terms.length > 1 && terms.every(t => all.includes(normalizeForSearch(t)))) score = 65;
+      if (terms.length > 1) {
+        const per = terms.map(t => normalizeForSearch(t));
+        if (per.every(t => textN.includes(t))) score = Math.max(score, 90);
+        if (per.every(t => (hubN + tagN + textN).includes(t)) && per.some(t => hubN.includes(t))) score = Math.max(score, 88);
+      }
+      if (score) out.push({ kind: 'quote', score, ch: chapterById.get(q.chapterId), q });
+    }
+    out.sort((a, b) => b.score - a.score || (a.q ? a.q.book_page - b.q.book_page : a.ch.num - b.ch.num));
+    return out.slice(0, 36);
+  }
+  function safeRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function appendHighlighted(target, text, rawTerms) {
+    const terms = [...new Set(rawTerms.map(t => t.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+    if (!terms.length) { target.textContent = text; return; }
+    const re = new RegExp(`(${terms.map(safeRegex).join('|')})`, 'gi');
+    const pieces = text.split(re);
+    for (const piece of pieces) {
+      if (!piece) continue;
+      if (terms.some(t => t.toLowerCase() === piece.toLowerCase()) || re.test(piece)) {
+        const m = el('mark', '', piece); target.appendChild(m);
+      } else target.appendChild(document.createTextNode(piece));
+      re.lastIndex = 0;
+    }
+  }
+  function renderSearch(raw) {
+    const holder = $('#searchResults'), hints = $('#searchHints');
+    holder.innerHTML = '';
+    const query = raw.trim();
+    if (!query) { hints.hidden = false; return; }
+    hints.hidden = true;
+    const results = searchAll(query);
+    if (!results.length) {
+      const empty = el('div', 'search-empty', '没有找到对应原文。可换一个更短的关键词，如“阿托品”“首选”“肝毒性”。');
+      holder.appendChild(empty); return;
+    }
+    holder.append(el('div', 'search-summary', `找到 ${results.length} 个相关位置${results.length === 36 ? '（仅显示前 36 个）' : ''}`));
+    const terms = query.split(/\s+/).filter(Boolean);
+    results.forEach((r, i) => {
+      const b = el('button', 'search-result'); b.type = 'button'; b.dataset.result = String(i);
+      if (r.kind === 'chapter') {
+        b.append(el('span', 'sr-kind k-chapter', '章'), (() => { const x = el('span', 'sr-body'); const t = el('span', 'sr-title'); appendHighlighted(t, r.ch.title, terms); const s = el('span', 'sr-snippet', `${r.ch.hubs.length} 个节点 · ${r.ch.quoteCount} 条原文摘录`); x.append(t, s); return x; })(), el('span', 'sr-meta', `第${pad2(r.ch.num)}章`));
+      } else if (r.kind === 'hub') {
+        const x = el('span', 'sr-body'); const t = el('span', 'sr-title'); appendHighlighted(t, r.hub.name, terms);
+        const s = el('span', 'sr-snippet', `${r.ch.title} · ${r.hub.quotes.length} 条原文`);
+        x.append(t, s); b.append(el('span', 'sr-kind k-hub', '节点'), x, el('span', 'sr-meta', `p.${r.hub.quotes[0].book_page}`));
+      } else {
+        const q = r.q; const x = el('span', 'sr-body');
+        const t = el('span', 'sr-title'); appendHighlighted(t, `${q.hubName}${q.tag ? ' · ' + q.tag : ''}`, terms);
+        const s = el('span', 'sr-snippet'); appendHighlighted(s, q.text, terms);
+        x.append(t, s); b.append(el('span', 'sr-kind k-quote', '原文'), x, el('span', 'sr-meta', `p.${q.book_page}`));
+      }
+      b.addEventListener('click', () => {
+        closeModals();
+        if (r.kind === 'chapter') go('graph', { chapterId: r.ch.id });
+        else if (r.kind === 'hub') go('graph', { chapterId: r.ch.id, selection: `hub:${r.hi}` });
+        else go('graph', { chapterId: r.ch.id, selection: `leaf:${r.q.id}` });
+      });
+      holder.appendChild(b);
+    });
+  }
+  function openSearch() {
+    openModal('searchModal');
+    const input = $('#searchInput');
+    input.value = ''; renderSearch('');
+    setTimeout(() => input.focus(), 30);
+  }
+
+  // ---------- Evidence modal ----------
+  function openPageModal(pdfPage, quoteId) {
+    const q = quoteId ? quoteById.get(quoteId) : null;
+    const bookPage = q ? q.book_page : (Number(pdfPage) - 21);
+    state.pageContext = { pdfPage, quoteId };
+    $('#pageModalKicker').textContent = '教材原页 · 对照核验';
+    $('#pageModalTitle').textContent = `《药理学》第5版 · 教材 p.${bookPage}`;
+    $('#pageModalQuote').innerHTML = '';
+    if (q) appendExamMarked($('#pageModalQuote'), q.text);
+    $('#pageModalQuote').hidden = !q;
+    const img = $('#pageImage');
+    img.src = `assets/pages/pdf-${pdfPage}.webp`;
+    img.alt = `《药理学》第5版教材书页 ${bookPage}，PDF 第${pdfPage}页`;
+    img.onerror = () => { img.alt = '原页图像未载入，请查看随附校验报告。'; };
+    $('#pageScroll').classList.remove('is-zoomed');
+    $('#pageZoomBtn').setAttribute('aria-pressed', 'false');
+    $('#pageZoomBtn').lastChild.textContent = '放大';
+    $('#pageModalFoot').textContent = `书页 p.${bookPage} · 对应 PDF 第 ${pdfPage} 页 · 扫描原页含原书红笔标记`;
+    openModal('pageModal');
+    $('#pageScroll').scrollTop = 0;
+  }
+
+  // ---------- Navigation ----------
+  function readHash() {
+    const h = decodeURIComponent(location.hash.replace(/^#/, ''));
+    if (!h) return null;
+    if (h === 'exam') return { view: 'exam' };
+    if (h === 'practice') return { view: 'practice' };
+    if (h === 'index') return { view: 'index' };
+    let m = h.match(/^(?:graph\/)?(ch\d{2})$/);
+    if (m && chapterById.has(m[1])) return { view: 'graph', chapterId: m[1] };
+    m = h.match(/^ch(\d{1,2})$/);
+    if (m) { const id = `ch${pad2(Number(m[1]))}`; if (chapterById.has(id)) return { view: 'graph', chapterId: id }; }
+    return null;
+  }
+  function setActiveNav(view) {
+    $$('.nav-tab').forEach(b => { const on = b.dataset.view === view; b.classList.toggle('is-active', on); b.setAttribute('aria-current', on ? 'page' : 'false'); });
+  }
+  function applyRoute() {
+    let route = readHash();
+    if (!route) {
+      if (location.hash && location.hash !== '#') history.replaceState(null, '', `${location.pathname}${location.search}#graph/${state.chapterId}`);
+      else history.replaceState(null, '', `${location.pathname}${location.search}#graph/${state.chapterId}`);
+      route = { view: 'graph', chapterId: state.chapterId };
+    }
+    if (route.view === 'graph') {
+      const cid = route.chapterId || state.chapterId;
+      if (cid !== state.chapterId || !state.currentChapter) {
+        state.chapterId = cid;
+        state.selected = null; state.revealed.clear();
+        saveStored();
+        state.openParts.add(chapterById.get(cid).part);
+      }
+      switchView('graph');
+      renderTree();
+      renderGraph();
+    } else if (route.view === 'practice') {
+      switchView('practice');
+      if (state.practiceDeckScope !== state.practiceScope || !state.practiceDeck.length) {
+        state.practiceDeckScope = state.practiceScope;
+        rebuildDeck();
+      }
+      renderPractice();
+    } else if (route.view === 'exam') {
+      switchView('exam');
+      renderExam();
+    } else {
+      switchView('index');
+      renderIndex();
+    }
+  }
+  function switchView(view) {
+    state.view = view;
+    $$('.view').forEach(v => v.classList.toggle('is-active', v.id === `view${view[0].toUpperCase()}${view.slice(1)}`));
+    setActiveNav(view);
+    closeRail();
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }
+  function go(view, opts = {}) {
+    if (view === 'graph') {
+      const cid = chapterById.has(opts.chapterId) ? opts.chapterId : state.chapterId;
+      state.pendingSelect = opts.selection || null;
+      if (cid !== state.chapterId) { state.selected = null; state.revealed.clear(); }
+      const target = `#graph/${cid}`;
+      if (location.hash === target) { state.chapterId = cid; applyRoute(); } else { location.hash = target; }
+    } else if (view === 'practice') {
+      if (location.hash === '#practice') { state.view = 'practice'; renderPractice(); } else location.hash = '#practice';
+    } else if (view === 'exam') {
+      if (location.hash === '#exam') { state.view = 'exam'; renderExam(); } else location.hash = '#exam';
+    } else if (view === 'index') {
+      if (location.hash === '#index') { state.view = 'index'; renderIndex(); } else location.hash = '#index';
+    }
+  }
+
+  // ---------- Events ----------
+  function bindEvents() {
+    $$('.nav-tab').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.view;
+      if (v === 'graph') go('graph', { chapterId: state.chapterId });
+      else if (v === 'exam') go('exam');
+      else if (v === 'practice') startPractice(state.practiceScope || 'all');
+      else go('index');
+    }));
+    $$('[data-go="graph"]').forEach(b => b.addEventListener('click', () => go('graph', { chapterId: state.chapterId })));
+    $('#searchTrigger').addEventListener('click', openSearch);
+    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条原文摘录，覆盖 ${c.pages} 个教材书页；其中 ${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
+    $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
+    $('#railScrim').addEventListener('click', closeRail);
+    $('#railClose').addEventListener('click', closeRail);
+    $('#openRail').addEventListener('click', openRail);
+
+    $('#prevChapter').addEventListener('click', () => { const ch = chapterById.get(state.chapterId); if (ch && ch.num > 1) go('graph', { chapterId: chapters[ch.num - 2].id }); });
+    $('#nextChapter').addEventListener('click', () => { const ch = chapterById.get(state.chapterId); if (ch && ch.num < chapters.length) go('graph', { chapterId: chapters[ch.num].id }); });
+    $('#masteredBtn').addEventListener('click', () => {
+      const cid = state.chapterId, ch = chapterById.get(cid);
+      if (state.mastered.has(cid)) { state.mastered.delete(cid); showToast(`已取消：${ch.short}`); } else { state.mastered.add(cid); showToast(`已掌握：${ch.short}`); }
+      saveStored(); updateProgressUI(); renderTree(); updateChapterHead(state.currentChapter);
+    });
+    $('#practiceHereBtn').addEventListener('click', () => startPractice(state.chapterId));
+    $('#clozeToggle').addEventListener('click', () => {
+      state.cloze = !state.cloze; state.revealed.clear();
+      if (state.cloze && state.selected && state.nodeMap.get(state.selected)?.type === 'leaf') state.revealed.add(state.nodeMap.get(state.selected).qid);
+      updateClozeUI(); applySelectionClasses();
+    });
+
+    const world = $('#graphWorld');
+    world.addEventListener('click', ev => {
+      const node = ev.target.closest('[data-node-key]'); if (!node) { clearSelection(); return; }
+      const key = node.dataset.nodeKey;
+      const info = state.nodeMap.get(key);
+      if (info && info.type === 'center') { clearSelection(); return; }
+      selectNode(key);
+    });
+    $('#excerptPanel').addEventListener('click', ev => {
+      const leaf = ev.target.closest('[data-leaf-id]'); if (leaf) selectNode(`leaf:${leaf.dataset.leafId}`);
+      const page = ev.target.closest('.page-link'); if (page) { ev.stopPropagation(); openPageModal(Number(page.dataset.page), page.dataset.quote || ''); }
+    });
+    $('#hubTabs').addEventListener('click', ev => { const chip = ev.target.closest('[data-hub]'); if (chip) selectNode(chip.dataset.hub); });
+
+    // search modal
+    const si = $('#searchInput');
+    si.addEventListener('input', () => renderSearch(si.value));
+    $('#searchModal').addEventListener('keydown', ev => {
+      if (ev.key === 'Enter') { const first = $('#searchResults .search-result'); if (first) first.click(); }
+      if (ev.key === 'ArrowDown') { ev.preventDefault(); const first = $('#searchResults .search-result'); if (first) first.focus(); }
+    });
+    $('#searchResults').addEventListener('keydown', ev => {
+      if (!['ArrowDown', 'ArrowUp'].includes(ev.key)) return;
+      ev.preventDefault();
+      const items = $$('.search-result');
+      const at = items.indexOf(document.activeElement); const next = ev.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
+      if (items[next]) items[next].focus();
+    });
+
+    // practice
+    $('#flashcard').addEventListener('click', togglePracticeFlip);
+    $('#flashcard').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); togglePracticeFlip(); } });
+    $('#flipCardBtn').addEventListener('click', togglePracticeFlip);
+    $('#practicePrev').addEventListener('click', () => movePractice(-1));
+    $('#practiceNext').addEventListener('click', () => movePractice(1));
+    $('#shufflePractice').addEventListener('click', () => { state.practiceDeck = shuffle(state.practiceDeck); state.practicePos = 0; state.practiceFlipped = false; renderPracticeCard(); showToast('已重新洗牌'); });
+    $('#knownCardBtn').addEventListener('click', markPracticeKnown);
+
+    // index
+    $('#indexParts').addEventListener('click', ev => { const c = ev.target.closest('[data-index-chapter]'); if (c) go('graph', { chapterId: c.dataset.indexChapter }); });
+
+    // reset
+    $('#resetProgress').addEventListener('click', () => {
+      if (!window.confirm('确定清除本机的已掌握章节与已记住原文记录吗？')) return;
+      state.mastered.clear(); state.known.clear(); state.practiceScope = 'all'; state.practiceDeck = []; state.practiceDeckScope = null; state.practiceFlipped = false;
+      saveStored(); updateProgressUI(); renderTree(); renderIndex(); showToast('本机学习记录已清除');
+    });
+
+    // page modal zoom / back
+    $('#pageZoomBtn').addEventListener('click', () => {
+      const sc = $('#pageScroll'); const on = !sc.classList.contains('is-zoomed'); sc.classList.toggle('is-zoomed', on);
+      $('#pageZoomBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); $('#pageZoomBtn').lastChild.textContent = on ? '还原' : '放大';
+      if (!on) sc.scrollTop = 0;
+    });
+    $('#pageBackBtn').addEventListener('click', closeModals);
+
+    // global keyboard
+    document.addEventListener('keydown', ev => {
+      const tag = (ev.target && ev.target.tagName) || '';
+      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || ev.target?.isContentEditable;
+      if (ev.key === 'Escape') {
+        if (anyModalOpen()) closeModals(); else if (document.body.classList.contains('rail-open')) closeRail();
+        return;
+      }
+      if (ev.key === '/' && !typing && !anyModalOpen()) { ev.preventDefault(); openSearch(); return; }
+      if (state.view === 'practice' && !typing && !anyModalOpen()) {
+        if (ev.key === 'ArrowRight') { ev.preventDefault(); movePractice(1); }
+        else if (ev.key === 'ArrowLeft') { ev.preventDefault(); movePractice(-1); }
+        else if (ev.key === ' ' && !ev.target.closest('button')) { ev.preventDefault(); togglePracticeFlip(); }
+      }
+      if (state.view === 'graph' && !typing && !anyModalOpen() && ['ArrowLeft', 'ArrowRight'].includes(ev.key) && ev.altKey) {
+        ev.preventDefault(); const ch = state.currentChapter;
+        if (ev.key === 'ArrowLeft' && ch.num > 1) go('graph', { chapterId: chapters[ch.num - 2].id });
+        if (ev.key === 'ArrowRight' && ch.num < chapters.length) go('graph', { chapterId: chapters[ch.num].id });
+      }
+    });
+
+    window.addEventListener('hashchange', applyRoute);
+    let resizeRaf = null;
+    window.addEventListener('resize', () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => { resizeRaf = null; if (state.view === 'graph' && state.currentChapter) layoutGraph(); });
+    });
+  }
+
+  // ---------- Boot ----------
+  function boot() {
+    $('#statHubs').textContent = TOTAL_HUBS;
+    $('#statQuotes').textContent = TOTAL_QUOTES;
+    // chapterNum is needed on practice masks
+    chapters.forEach(c => { ALL_QUOTES.forEach(q => { if (q.chapterId === c.id) q.chapterNum = c.num; }); });
+    renderTree(); updateProgressUI(); bindEvents();
+    if (!readHash()) history.replaceState(null, '', `${location.pathname}${location.search}#graph/${state.chapterId}`);
+    applyRoute();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
