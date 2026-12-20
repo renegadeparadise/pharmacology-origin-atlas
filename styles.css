@@ -441,8 +441,12 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:22px
 .page-modal-context b{color:var(--ink-2);font-weight:700}
 .page-modal-quote{margin:0;padding:9px 12px;border-left:3px solid var(--amber);background:#f2ecdf;border-radius:0 8px 8px 0;color:var(--ink-2);font:600 13px/1.7 var(--serif);max-height:92px;overflow:auto}
 .page-scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:#dfd7c9;min-height:200px;max-height:66vh;text-align:center;padding:10px}
+.page-canvas{position:relative;display:inline-block;max-width:100%;line-height:0;vertical-align:top}
 .page-scroll img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:4px;background:#fff;box-shadow:0 3px 13px rgba(0,0,0,.13)}
+.page-scroll.is-zoomed .page-canvas{max-width:none}
 .page-scroll.is-zoomed img{max-width:none;width:1500px}
+.page-highlights{position:absolute;inset:0;pointer-events:none}
+.page-highlight{position:absolute;background:rgba(255,222,55,.44);border:1.3px solid rgba(198,142,0,.72);border-radius:3px;box-shadow:0 0 0 2px rgba(255,230,110,.17);mix-blend-mode:multiply;pointer-events:none}
 .page-modal-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px 12px;color:var(--muted);font-size:11.5px}
 .page-modal-foot>span{flex:1 1 260px;line-height:1.55}
 .page-pager{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}

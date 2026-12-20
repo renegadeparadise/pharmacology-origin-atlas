@@ -1029,6 +1029,38 @@
     return nums.map(n => `p.${n}`).join('、');
   }
 
+  function pageRectsFor(quoteId, page) {
+    return ((DATA.highlights || {})[quoteId] || {})[String(page)] || [];
+  }
+
+  function renderPageHighlights(quoteId, page) {
+    const holder = $('#pageHighlights'); holder.innerHTML = '';
+    const rects = pageRectsFor(quoteId, page);
+    holder.dataset.count = String(rects.length);
+    for (const [x, y, w, h] of rects) {
+      const mark = el('span', 'page-highlight');
+      mark.style.left = `${x}%`; mark.style.top = `${y}%`;
+      mark.style.width = `${w}%`; mark.style.height = `${h}%`;
+      holder.appendChild(mark);
+    }
+  }
+
+  function scrollToPageHighlight() {
+    const sc = $('#pageScroll');
+    const marks = $$('#pageHighlights .page-highlight');
+    if (!marks.length) { sc.scrollTo({ top: 0, left: 0, behavior: 'instant' }); return; }
+    const sr = sc.getBoundingClientRect();
+    let top = Infinity, left = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const m of marks) {
+      const r = m.getBoundingClientRect();
+      top = Math.min(top, r.top); left = Math.min(left, r.left);
+      right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+    }
+    const targetTop = sc.scrollTop + (top - sr.top) - sc.clientHeight * 0.30;
+    const targetLeft = sc.scrollLeft + (left - sr.left) - sc.clientWidth / 2 + (right - left) / 2;
+    sc.scrollTo({ top: Math.max(0, targetTop), left: Math.max(0, targetLeft), behavior: 'smooth' });
+  }
+
   function showPage(pdfPage) {
     const ctx = state.pageContext; if (!ctx) return;
     const page = Math.max(PDF_FIRST_PAGE, Math.min(PDF_LAST_PAGE, Number(pdfPage)));
@@ -1037,15 +1069,18 @@
     const onSource = !q || ctx.sourcePages.includes(page);
     const label = `p.${page - 21}`;
     const origin = originLabel(ctx.sourcePages);
+    const rects = q ? pageRectsFor(ctx.quoteId, page) : [];
     $('#pageModalTitle').textContent = `《药理学》第5版 · 教材 ${label}`;
     $('#pageModalContext').textContent = q
-      ? `原文出处：${origin} · ${onSource ? '当前页即出处页' : `正在翻阅相邻原页 ${label}`}`
+      ? `原文出处：${origin} · ${onSource ? '当前页即出处页' : `正在翻阅相邻原页 ${label}`}${rects.length ? ' · 黄色高亮即所点原文' : ''}`
       : `教材原页 · 当前 ${label}`;
     $('#pageModalQuote').hidden = !(q && onSource);
     const img = $('#pageImage');
     img.src = `assets/pages/pdf-${page}.webp`;
     img.alt = `《药理学》第5版教材 ${label}，PDF 第${page}页`;
     img.onerror = () => { img.alt = '原页图像未载入，请查看随附校验报告。'; };
+    img.onload = () => { requestAnimationFrame(() => requestAnimationFrame(scrollToPageHighlight)); };
+    renderPageHighlights(q ? ctx.quoteId : null, page);
     $('#pageScroll').classList.remove('is-zoomed');
     $('#pageScroll').scrollTop = 0;
     $('#pageZoomBtn').setAttribute('aria-pressed', 'false');
@@ -1055,6 +1090,7 @@
     $('#pageNextBtn').disabled = page >= PDF_LAST_PAGE;
     $('#pageOriginBtn').disabled = !q || onSource;
     state.pageContext.quote = q;
+    if (img.complete && img.naturalWidth) requestAnimationFrame(() => requestAnimationFrame(scrollToPageHighlight));
     for (const pg of [page - 1, page + 1]) {
       if (pg >= PDF_FIRST_PAGE && pg <= PDF_LAST_PAGE) { const im = new Image(); im.src = `assets/pages/pdf-${pg}.webp`; }
     }
@@ -1241,7 +1277,7 @@
     $('#pageZoomBtn').addEventListener('click', () => {
       const sc = $('#pageScroll'); const on = !sc.classList.contains('is-zoomed'); sc.classList.toggle('is-zoomed', on);
       $('#pageZoomBtn').setAttribute('aria-pressed', on ? 'true' : 'false'); $('#pageZoomBtn').lastChild.textContent = on ? '还原' : '放大';
-      if (!on) sc.scrollTop = 0;
+      requestAnimationFrame(() => requestAnimationFrame(scrollToPageHighlight));
     });
     $('#pageBackBtn').addEventListener('click', closeModals);
     $('#pagePrevBtn').addEventListener('click', () => turnPage(-1));
