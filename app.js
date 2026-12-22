@@ -398,7 +398,15 @@
       const body = el('div', 'lec-body');
       for (const b of lc.blocks) {
         if (b.kind === 'h') {
-          const h = el('h3', 'lec-heading'); appendRedRanges(h, b.text, b.red); body.appendChild(h);
+          const h = el('h3', 'lec-heading'); appendRedRanges(h, b.text, b.red);
+          if (b.pdf_pages && b.pdf_pages.length) {
+            const hp = el('button', 'page-link lec-heading-link'); hp.type = 'button';
+            hp.append(icon('page'), document.createTextNode(`p.${b.pages[0]}`));
+            hp.title = `打开本标题所在教材 ${lecturePagesLabel(b.pages)} 并高亮`;
+            hp.addEventListener('click', () => openPageModal(b.pdf_page, b.id));
+            h.appendChild(hp);
+          }
+          body.appendChild(h);
         } else {
           const p = el('div', 'lec-para' + (b.red && b.red.length ? ' has-red' : ''));
           p.id = b.id; p.dataset.lecBlock = b.id;
