@@ -229,8 +229,8 @@
       <header class="subpage-head quiz-head">
         <div>
           <p class="eyebrow">题目精练 · 题目 ↔ 知识点 ↔ 原书</p>
-          <h1>做题，也要回到知识点。</h1>
-          <p>每道题保留原答案、解析和“考点还原”，并关联教材章节、知识节点与教材原页。先作答再看解析，点击知识点回图谱，点击“关联原页”看原页高亮。</p>
+          <h1>一题一屏，答完再讲透。</h1>
+          <p>题干关键词自动上色，题号、章节、关联知识点同屏。先作答，再看答案、解析与“考点还原”；点知识点回图谱，点“关联原页”看原页高亮。</p>
         </div>
         <div class="quiz-summary"><strong id="quizTotalCount">1413</strong><span>道题<br><b id="quizChoiceCount">1191</b> 道选择 · <b id="quizSubjectiveCount">222</b> 道主观</span></div>
       </header>
@@ -246,8 +246,22 @@
           <span class="quiz-result-count" id="quizResultCount"></span>
         </div>
         <p class="quiz-note">题目、答案、解析与考点还原均来自你提供的两份 PDF，保留原编号；章节与知识点按“考点还原”的页码、知识节点名称和题干内容自动关联，供检索复习。解析为原 PDF 所附文字，不是本页另写的结论。</p>
-        <div class="quiz-list" id="quizList"></div>
-        <div class="quiz-pagination" id="quizPagination"></div>
+        <div class="quiz-console">
+          <aside class="quiz-side">
+            <div class="quiz-progress-card">
+              <span class="quiz-progress-label">当前进度</span>
+              <strong id="quizPosition">01<small> / 1413</small></strong>
+              <div class="quiz-progress-track"><i id="quizProgressBar"></i></div>
+              <div class="quiz-tally"><span><b id="quizSeen">0</b>已看</span><span><b id="quizCorrect">0</b>正确</span><span><b id="quizWrong">0</b>错误</span></div>
+            </div>
+            <div class="quiz-legend-card"><strong>题干重点</strong><span><i class="lg-neg"></i>否定 / 限定词</span><span><i class="lg-key"></i>高频命题眼</span><span><i class="lg-kp"></i>知识节点名</span><span><i class="lg-topic"></i>疾病 / 场景词</span></div>
+            <div class="quiz-side-hint">短按 <kbd>←</kbd><kbd>→</kbd> 上下题<br>选择答案后立即判分并展开解析。</div>
+          </aside>
+          <div class="quiz-main-col">
+            <div class="quiz-list" id="quizList"></div>
+            <div class="quiz-pagination" id="quizPagination"></div>
+          </div>
+        </div>
       </div>
     </section>
 
