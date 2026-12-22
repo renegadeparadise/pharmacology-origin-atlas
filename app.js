@@ -14,6 +14,8 @@
   const PDF_FIRST_PAGE = 22;
   const PDF_LAST_PAGE = DATA.totalPdfPages || 456;
   const chapterById = new Map(chapters.map(c => [c.id, c]));
+  const QB = window.PHARM_QUESTIONS || { meta: { total: 0, choice: 0, subjective: 0 }, questions: [] };
+  const QUESTIONS = QB.questions || [];
   const ALL_QUOTES = [];
   const quoteById = new Map();
   const HUB_QUOTES = new Map();
@@ -123,6 +125,14 @@
     lectureFocus: null,
     lectureSource: 'red',
     notesFocus: null,
+    quizType: 'all',
+    quizChapter: 'all',
+    quizHub: 'all',
+    quizQuery: '',
+    quizPage: 1,
+    quizRevealed: new Set(),
+    quizPicked: new Map(),
+    quizDraft: new Map(),
     pageContext: null,
     toastTimer: null,
   };
@@ -494,6 +504,8 @@
     pBtn.disabled = !prev; nBtn.disabled = !next;
     pBtn.querySelector('b').textContent = prev ? prev.short : '';
     nBtn.querySelector('b').textContent = next ? next.short : '';
+    const qh = $('#quizHereBtn');
+    if (qh) qh.querySelector('span').textContent = `做本章题 · ${QUESTIONS.filter(q => q.chapters.includes(ch.id)).length}`;
   }
 
   function renderHubTabs(ch) {
@@ -1278,6 +1290,167 @@
     openModal('pageModal');
   }
 
+  // ---------- Question bank: question ↔ knowledge hub ↔ original book ----------
+  const QUIZ_PAGE_SIZE = 10;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const qLetters = q => String(q.answer || '').split(/[,，、\s]+/).map(s => s.trim()).filter(Boolean);
+  const qHubKey = (q, cid, hi) => (q.kps || []).some(k => k.chapterId === cid && k.hubIndex === hi);
+  function questionChapter(q, cid) { return chapterById.get(cid); }
+  function quizMatches(q) {
+    if (state.quizType !== 'all' && q.type !== state.quizType) return false;
+    if (state.quizChapter !== 'all' && !q.chapters.includes(state.quizChapter)) return false;
+    if (state.quizHub !== 'all') {
+      const [cid, hi] = state.quizHub.split(':');
+      if (!qHubKey(q, cid, Number(hi))) return false;
+    }
+    const raw = state.quizQuery.trim().toLowerCase();
+    if (raw) {
+      const hay = [q.stem, ...(q.options || []).map(o => o.text), q.answer || '', q.analysis || '', q.reference || '',
+        ...(q.kps || []).map(k => k.name), ...q.chapters.map(cid => (chapterById.get(cid) || {}).short || '')].join(' ').toLowerCase();
+      if (!raw.split(/\s+/).every(t => hay.includes(t))) return false;
+    }
+    return true;
+  }
+  function quizChapterOptions() {
+    const qc = {}; QUESTIONS.forEach(q => q.chapters.forEach(cid => { qc[cid] = (qc[cid] || 0) + 1; }));
+    const sel = $('#quizChapter'); if (!sel) return;
+    sel.innerHTML = '<option value="all">全部章节</option>';
+    for (const ch of chapters) {
+      const o = document.createElement('option'); o.value = ch.id; o.textContent = `第${pad2(ch.num)}章 ${ch.short}（${qc[ch.id] || 0}题）`; sel.appendChild(o);
+    }
+    sel.value = state.quizChapter;
+  }
+  function quizHubOptions() {
+    const sel = $('#quizHub'); if (!sel) return;
+    const counts = {}; QUESTIONS.forEach(q => (q.kps || []).forEach(k => { const key = `${k.chapterId}:${k.hubIndex}`; counts[key] = (counts[key] || 0) + 1; }));
+    const prev = state.quizHub;
+    sel.innerHTML = '<option value="all">全部知识点</option>';
+    for (const ch of chapters) {
+      if (state.quizChapter !== 'all' && state.quizChapter !== ch.id) continue;
+      ch.hubs.forEach((h, hi) => {
+        const key = `${ch.id}:${hi}`; const o = document.createElement('option'); o.value = key;
+        o.textContent = `第${pad2(ch.num)}章 ${ch.short} · ${h.name}（${counts[key] || 0}题）`;
+        sel.appendChild(o);
+      });
+    }
+    if (!sel.querySelector(`option[value="${prev}"]`)) state.quizHub = 'all';
+    sel.value = state.quizHub;
+  }
+  function quizOptionClass(q, key) {
+    const answer = qLetters(q); const picked = state.quizPicked.get(q.id) || []; const revealed = state.quizRevealed.has(q.id);
+    const draft = state.quizDraft.get(q.id) || [];
+    const cls = ['q-option'];
+    if (revealed) {
+      if (answer.includes(key)) cls.push('is-correct');
+      if (picked.includes(key) && !answer.includes(key)) cls.push('is-wrong');
+      if (picked.includes(key)) cls.push('is-picked');
+    } else if (draft.includes(key)) cls.push('is-picked');
+    return cls.join(' ');
+  }
+  function quizCard(q) {
+    const revealed = state.quizRevealed.has(q.id);
+    const picked = state.quizPicked.get(q.id) || [];
+    const ans = qLetters(q);
+    const chaptersHtml = q.chapters.map(cid => { const c = chapterById.get(cid); return c ? `<button class="q-chip q-chapter" type="button" data-qchapter="${cid}" title="去本章图谱">第${pad2(c.num)}章 ${esc(c.short)}</button>` : ''; }).join('');
+    const opts = q.type === 'choice' ? `<div class="q-options">${(q.options || []).map(o => `<button class="${quizOptionClass(q, o.key)}" type="button" data-qoption="${esc(o.key)}" data-qid="${q.id}" ${revealed ? 'disabled' : ''}><b>${esc(o.key)}</b><span>${esc(o.text)}</span></button>`).join('')}</div>` : '';
+    let verdict = '';
+    if (revealed) {
+      if (q.type === 'choice') {
+        if (!picked.length) verdict = '<span class="q-verdict is-shown">已看答案</span>';
+        else verdict = picked.slice().sort().join(',') === ans.slice().sort().join(',') ? '<span class="q-verdict is-right">回答正确</span>' : '<span class="q-verdict is-wrong">回答错误</span>';
+      } else verdict = '<span class="q-verdict is-shown">已显示参考答案</span>';
+    }
+    const answerHead = q.type === 'choice'
+      ? `<div class="q-answer-line"><span class="q-a-label">标准答案</span><strong>${esc(ans.join('、'))}</strong>${verdict}</div><div class="q-answer-options">${ans.map(x => { const o = (q.options || []).find(xx => xx.key === x); return o ? `${esc(x)}. ${esc(o.text)}` : esc(x); }).join('<br>')}</div>`
+      : `<div class="q-answer-line"><span class="q-a-label">参考答案</span>${verdict}</div><div class="q-subjective-answer">${esc(q.answer).replace(/\n/g, '<br>')}</div>`;
+    const analysis = q.analysis ? `<div class="q-analysis"><div class="q-block-label">解析</div><p>${esc(q.analysis)}</p></div>` : '<div class="q-analysis is-empty"><div class="q-block-label">解析</div><p>原 PDF 未附此题解析，请直接对照“考点还原”和标准答案。</p></div>';
+    const kps = (q.kps || []).length ? q.kps.map(k => `<button class="q-chip q-kp" type="button" data-qkp="${esc(k.chapterId)}:${k.hubIndex}" data-qkpname="${esc(k.name)}">${esc(k.name)}</button>`).join('') : '<span class="q-kp-empty">章级综合考点</span>';
+    const lq = q.linkedQuote;
+    const pageBtn = lq ? `<button class="page-link q-page-link" type="button" data-qpage="${esc(lq.quoteId)}" data-qpdf="${Number(lq.bookPage) + 21}" data-qpid="${q.id}"><svg class="icon" aria-hidden="true"><use href="#i-page"/></svg> 关联原页 p.${lq.bookPage} · 高亮</button>` : '';
+    const revealLabel = q.type === 'choice' && ans.length > 1 && (state.quizDraft.get(q.id) || []).length && !revealed ? '提交答案' : (revealed ? '收起答案，再试一次' : '查看答案与解析');
+    return `<article class="q-card q-${q.type}${revealed ? ' is-revealed' : ''}" id="q-${q.id}" data-qid="${q.id}" data-qkind="${q.type}">
+      <header class="q-head"><span class="q-kind">${q.type === 'choice' ? '选择题' : '主观题'}</span><span class="q-num">第 ${q.type === 'choice' ? q.num : String(q.num)} 题</span><span class="q-chapters">${chaptersHtml}</span></header>
+      <h3 class="q-stem">${esc(q.stem)}</h3>
+      ${opts}
+      <div class="q-actions"><button class="btn btn-small q-reveal" type="button" data-qreveal="${q.id}">${revealLabel}</button>${q.type === 'choice' && ans.length > 1 && !revealed ? '<span class="q-multi-hint">多选题：可点选多项后提交</span>' : ''}</div>
+      <div class="q-answer" ${revealed ? '' : 'hidden'}>
+        ${answerHead}
+        ${analysis}
+        <div class="q-reference"><div class="q-block-label">考点还原 <span>来自原题 PDF</span></div><p>${esc(q.reference)}</p></div>
+        <div class="q-kp-row"><span class="q-kp-label">关联知识点</span><div class="q-kp-list">${kps}</div></div>
+        <div class="q-source-actions">${pageBtn}<button class="btn btn-small q-open-graph" type="button" data-qgraph="${esc(q.chapters[0] || '')}">回图谱 →</button></div>
+      </div>
+    </article>`;
+  }
+  function renderQuizPager(pages) {
+    const box = $('#quizPagination'); if (!box) return; box.innerHTML = '';
+    const mk = (text, page, disabled, cls = '') => { const b = el('button', 'btn btn-small quiz-page-btn ' + cls, text); b.type = 'button'; b.disabled = disabled; b.dataset.quizPage = String(page); box.appendChild(b); };
+    mk('← 上一页', state.quizPage - 1, state.quizPage <= 1);
+    const info = el('span', 'quiz-page-info', `第 ${state.quizPage} / ${pages} 页`); box.appendChild(info);
+    mk('下一页 →', state.quizPage + 1, state.quizPage >= pages);
+  }
+  function renderQuiz() {
+    const holder = $('#quizList'); if (!holder) return;
+    const qc = { all: QUESTIONS.length, choice: 0, subj: 0 }; QUESTIONS.forEach(q => { qc[q.type]++; });
+    $('#quizTotalCount').textContent = String(qc.all); $('#quizChoiceCount').textContent = String(qc.choice); $('#quizSubjectiveCount').textContent = String(qc.subj);
+    const tabs = $('#quizTypeTabs'); tabs.innerHTML = '';
+    [['all', '全部', qc.all], ['choice', '选择题', qc.choice], ['subj', '主观题', qc.subj]].forEach(([key, label, n]) => {
+      const b = el('button', 'quiz-kind-tab' + (state.quizType === key ? ' is-active' : ''), `${label} ${n}`); b.type = 'button'; b.dataset.quizType = key;
+      b.addEventListener('click', () => { state.quizType = key; state.quizPage = 1; renderQuiz(); });
+      tabs.appendChild(b);
+    });
+    quizChapterOptions(); quizHubOptions();
+    const matches = QUESTIONS.filter(quizMatches);
+    const pages = Math.max(1, Math.ceil(matches.length / QUIZ_PAGE_SIZE));
+    if (state.quizPage > pages) state.quizPage = pages; if (state.quizPage < 1) state.quizPage = 1;
+    const shown = matches.slice((state.quizPage - 1) * QUIZ_PAGE_SIZE, state.quizPage * QUIZ_PAGE_SIZE);
+    $('#quizResultCount').textContent = `匹配 ${matches.length} 题 · 本次已看答案 ${state.quizRevealed.size} 题`;
+    holder.innerHTML = '';
+    if (!matches.length) holder.innerHTML = '<div class="quiz-empty"><b>没有匹配的题。</b><span>换一个关键词，或清除章节 / 知识点筛选。</span></div>';
+    else holder.innerHTML = shown.map(quizCard).join('');
+    renderQuizPager(pages);
+  }
+  function refreshQuizCard(qid) {
+    const q = QUESTIONS.find(x => x.id === qid); const old = document.getElementById('q-' + qid); if (!q || !old) return;
+    old.outerHTML = quizCard(q);
+    const n = state.quizRevealed.size; const rc = $('#quizResultCount'); if (rc && rc.textContent) rc.textContent = rc.textContent.replace(/本次已看答案 \d+ 题/, `本次已看答案 ${n} 题`);
+  }
+  function startQuizForChapter(cid) {
+    state.quizType = 'all'; state.quizChapter = chapterById.has(cid) ? cid : 'all'; state.quizHub = 'all'; state.quizQuery = ''; state.quizPage = 1;
+    const inp = $('#quizSearch'); if (inp) inp.value = '';
+    go('quiz');
+  }
+  function bindQuizEvents() {
+    const list = $('#quizList'); if (!list) return;
+    list.addEventListener('click', ev => {
+      const opt = ev.target.closest('.q-option');
+      if (opt) {
+        const qid = opt.dataset.qid; const q = QUESTIONS.find(x => x.id === qid); if (!q) return;
+        const ans = qLetters(q);
+        if (state.quizRevealed.has(qid)) return;
+        if (ans.length === 1) { state.quizPicked.set(qid, [opt.dataset.qoption]); state.quizRevealed.add(qid); refreshQuizCard(qid); }
+        else { const d = state.quizDraft.get(qid) || []; const at = d.indexOf(opt.dataset.qoption); if (at >= 0) d.splice(at, 1); else d.push(opt.dataset.qoption); state.quizDraft.set(qid, d); refreshQuizCard(qid); }
+        return;
+      }
+      const kp = ev.target.closest('[data-qkp]'); if (kp) { const [cid, hi] = kp.dataset.qkp.split(':'); go('graph', { chapterId: cid, selection: 'hub:' + hi }); return; }
+      const ch = ev.target.closest('[data-qchapter]'); if (ch) { go('graph', { chapterId: ch.dataset.qchapter }); return; }
+      const gp = ev.target.closest('[data-qgraph]'); if (gp) { go('graph', { chapterId: gp.dataset.qgraph }); return; }
+      const pg = ev.target.closest('[data-qpage]'); if (pg) { openPageModal(Number(pg.dataset.qpdf), pg.dataset.qpage); return; }
+      const rev = ev.target.closest('[data-qreveal]'); if (rev) {
+        const qid = rev.dataset.qreveal; const q = QUESTIONS.find(x => x.id === qid); if (!q) return;
+        if (state.quizRevealed.has(qid)) { state.quizRevealed.delete(qid); state.quizPicked.delete(qid); state.quizDraft.delete(qid); refreshQuizCard(qid); return; }
+        const ans = qLetters(q);
+        if (q.type === 'choice' && ans.length > 1) { const d = state.quizDraft.get(qid) || []; if (!d.length) { state.quizRevealed.add(qid); refreshQuizCard(qid); return; } state.quizPicked.set(qid, d.slice()); }
+        state.quizRevealed.add(qid); refreshQuizCard(qid); return;
+      }
+    });
+    $('#quizChapter').addEventListener('change', ev => { state.quizChapter = ev.target.value; state.quizHub = 'all'; state.quizPage = 1; renderQuiz(); });
+    $('#quizHub').addEventListener('change', ev => { state.quizHub = ev.target.value; state.quizPage = 1; renderQuiz(); });
+    let timer = null; $('#quizSearch').addEventListener('input', ev => { const v = ev.target.value; clearTimeout(timer); timer = setTimeout(() => { state.quizQuery = v; state.quizPage = 1; renderQuiz(); }, 140); });
+    $('#quizClear').addEventListener('click', () => { state.quizType = 'all'; state.quizChapter = 'all'; state.quizHub = 'all'; state.quizQuery = ''; state.quizPage = 1; $('#quizSearch').value = ''; renderQuiz(); });
+    $('#quizPagination').addEventListener('click', ev => { const b = ev.target.closest('[data-quiz-page]'); if (!b || b.disabled) return; state.quizPage = Number(b.dataset.quizPage); renderQuiz(); const y = $('#viewQuiz').getBoundingClientRect().top + window.scrollY - 86; window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' }); });
+  }
+
   // ---------- Navigation ----------
   function readHash() {
     const h = decodeURIComponent(location.hash.replace(/^#/, ''));
@@ -1285,6 +1458,7 @@
     if (h === 'lecture') return { view: 'lecture' };
     if (h === 'terms') return { view: 'terms' };
     if (h === 'exam') return { view: 'exam' };
+    if (h === 'quiz') return { view: 'quiz' };
     if (h === 'practice') return { view: 'practice' };
     if (h === 'index') return { view: 'index' };
     let m = h.match(/^(?:graph\/)?(ch\d{2})$/);
@@ -1330,6 +1504,9 @@
     } else if (route.view === 'exam') {
       switchView('exam');
       renderExam();
+    } else if (route.view === 'quiz') {
+      switchView('quiz');
+      renderQuiz();
     } else {
       switchView('index');
       renderIndex();
@@ -1353,6 +1530,8 @@
       if (location.hash === '#practice') { state.view = 'practice'; renderPractice(); } else location.hash = '#practice';
     } else if (view === 'exam') {
       if (location.hash === '#exam') { state.view = 'exam'; renderExam(); } else location.hash = '#exam';
+    } else if (view === 'quiz') {
+      if (location.hash === '#quiz') { state.view = 'quiz'; renderQuiz(); } else location.hash = '#quiz';
     } else if (view === 'terms') {
       if (location.hash === '#terms') { state.view = 'terms'; renderTerms(); } else location.hash = '#terms';
     } else if (view === 'lecture') {
@@ -1370,6 +1549,7 @@
       else if (v === 'lecture') go('lecture');
       else if (v === 'terms') go('terms');
       else if (v === 'exam') go('exam');
+      else if (v === 'quiz') go('quiz');
       else if (v === 'practice') startPractice(state.practiceScope || 'all');
       else go('index');
     }));
@@ -1380,7 +1560,7 @@
     $('#lectureCollapseAll').addEventListener('click', () => $$('#lectureList details').forEach(d => { d.open = false; }));
     $('#lectureRedOnly').addEventListener('change', ev => { state.lectureRedOnly = ev.target.checked; $('#lectureList').classList.toggle('is-red-only', state.lectureRedOnly); });
     $$('.lec-source-tab').forEach(b => b.addEventListener('click', () => { state.lectureSource = b.dataset.lectureSource; applyLectureSource(); }));
-    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文、${c.terms} 条名词解释，以及《最后两节课·红字版》${c.lectureChapters} 章、${c.lectureBlocks} 段课堂原文和 ${c.notesPages} 页笔记总结速记；合计引用 ${c.pages} 个教材书页。原页查看器可在教材 p.1–${PDF_LAST_PAGE - 21} 之间连续前后翻页；${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
+    $('#infoTrigger').addEventListener('click', () => { const c = DATA.counts; $('#infoCounts').textContent = `本图谱共收录 ${c.chapters} 章、${c.hubs} 个节点、${c.quotes} 条图谱原文、${c.terms} 条名词解释，以及《最后两节课·红字版》${c.lectureChapters} 章、${c.lectureBlocks} 段课堂原文和 ${c.notesPages} 页笔记总结速记；题库共 ${QUESTIONS.length} 道（${QB.meta.choice || 0} 道选择题、${QB.meta.subjective || 0} 道主观题）；合计引用 ${c.pages} 个教材书页。原页查看器可在教材 p.1–${PDF_LAST_PAGE - 21} 之间连续前后翻页；${c.fixes || 0} 处转换误识已对照原书页图修正。`; openModal('infoModal'); });
     $$('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
     $('#railScrim').addEventListener('click', closeRail);
     $('#railClose').addEventListener('click', closeRail);
@@ -1394,6 +1574,7 @@
       saveStored(); updateProgressUI(); renderTree(); updateChapterHead(state.currentChapter);
     });
     $('#practiceHereBtn').addEventListener('click', () => startPractice(state.chapterId));
+    $('#quizHereBtn').addEventListener('click', () => startQuizForChapter(state.chapterId));
     $('#clozeToggle').addEventListener('click', () => {
       state.cloze = !state.cloze; state.revealed.clear();
       if (state.cloze && state.selected && state.nodeMap.get(state.selected)?.type === 'leaf') state.revealed.add(state.nodeMap.get(state.selected).qid);
@@ -1440,6 +1621,7 @@
 
     // index
     $('#indexParts').addEventListener('click', ev => { const c = ev.target.closest('[data-index-chapter]'); if (c) go('graph', { chapterId: c.dataset.indexChapter }); });
+    bindQuizEvents();
 
     // reset
     $('#resetProgress').addEventListener('click', () => {

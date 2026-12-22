@@ -41,6 +41,7 @@
         <button class="nav-tab" type="button" data-view="lecture">课堂重点</button>
         <button class="nav-tab" type="button" data-view="terms">名词解释</button>
         <button class="nav-tab" type="button" data-view="exam">考点速览</button>
+        <button class="nav-tab" type="button" data-view="quiz">题库</button>
         <button class="nav-tab" type="button" data-view="practice">闭卷抽背</button>
         <button class="nav-tab" type="button" data-view="index">全书索引</button>
       </nav>
@@ -108,6 +109,7 @@
             <div class="chapter-actions">
               <button class="btn btn-primary" id="masteredBtn" type="button"><svg class="icon"><use href="#i-check"/></svg><span>标记本章已掌握</span></button>
               <button class="btn" id="practiceHereBtn" type="button"><svg class="icon"><use href="#i-flip"/></svg><span>抽背本章</span></button>
+              <button class="btn" id="quizHereBtn" type="button"><svg class="icon"><use href="#i-book"/></svg><span>做本章题</span></button>
             </div>
           </header>
 
@@ -223,6 +225,32 @@
       </div>
     </section>
 
+    <section class="view" id="viewQuiz" aria-label="题目精练">
+      <header class="subpage-head quiz-head">
+        <div>
+          <p class="eyebrow">题目精练 · 题目 ↔ 知识点 ↔ 原书</p>
+          <h1>做题，也要回到知识点。</h1>
+          <p>每道题保留原答案、解析和“考点还原”，并关联教材章节、知识节点与教材原页。先作答再看解析，点击知识点回图谱，点击“关联原页”看原页高亮。</p>
+        </div>
+        <div class="quiz-summary"><strong id="quizTotalCount">1413</strong><span>道题<br><b id="quizChoiceCount">1191</b> 道选择 · <b id="quizSubjectiveCount">222</b> 道主观</span></div>
+      </header>
+      <div class="quiz-panel">
+        <div class="quiz-toolbar">
+          <div class="quiz-kind-tabs" id="quizTypeTabs" role="group" aria-label="按题型筛选"></div>
+          <label class="quiz-search"><svg class="icon"><use href="#i-search"/></svg><input id="quizSearch" type="search" placeholder="搜药名、题干、解析或知识点…" autocomplete="off"></label>
+        </div>
+        <div class="quiz-fields">
+          <label><span>章节</span><select id="quizChapter"></select></label>
+          <label><span>知识点</span><select id="quizHub"></select></label>
+          <button class="btn btn-small btn-quiet" id="quizClear" type="button">清除筛选</button>
+          <span class="quiz-result-count" id="quizResultCount"></span>
+        </div>
+        <p class="quiz-note">题目、答案、解析与考点还原均来自你提供的两份 PDF，保留原编号；章节与知识点按“考点还原”的页码、知识节点名称和题干内容自动关联，供检索复习。解析为原 PDF 所附文字，不是本页另写的结论。</p>
+        <div class="quiz-list" id="quizList"></div>
+        <div class="quiz-pagination" id="quizPagination"></div>
+      </div>
+    </section>
+
     <section class="view" id="viewPractice" aria-label="闭卷抽背">
       <div class="practice-wrap">
         <header class="subpage-head">
@@ -291,6 +319,7 @@
         <div><span>04</span><h3>考点速览</h3><p>检索教材原文中已有的“首选、禁用、最、特征性、解救、拮抗”等命题眼，高亮并集中展示；点击可回到原图定位或直接核对书页。只标原文，不另写结论。</p></div>
         <div><span>05</span><h3>名词解释</h3><p>69 条全书概念速记，按板块筛选；每条释义都是教材原句，可“遮住释义”自测，也可去所在章节或核对原页。</p></div>
         <div><span>06</span><h3>课堂重点</h3><p>完整收录《最后两节课·红字版》23章、748段教材原文，原资料红字原样保留；748段全部可按页码回原书并黄色高亮定位，跨页段落两页均可高亮。另设「笔记总结」页签放38页速记，两者分开呈现、可分别查找。</p></div>
+        <div><span>07</span><h3>题目精练</h3><p>整合 1191 道选择题与 222 道主观题，保留答案、解析与考点还原；每道题关联教材章节、知识节点和关联原文页。答后回图谱或点击关联原页高亮。</p></div>
       </div>
       <div class="info-source">
         <h3>内容与校验</h3>
@@ -325,6 +354,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="data.js"></script>
+  <script src="questions.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
